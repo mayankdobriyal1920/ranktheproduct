@@ -139,20 +139,20 @@ export async function requireOwner(resourceId: string, tableName: 'brands' | 'bo
       if (!payment) {
         throw new Error('Payment not found')
       }
-      const { data: booking } = await supabase
+      const { data: paymentBooking } = await supabase
         .from('bookings')
         .select('brand_id')
         .eq('id', payment.booking_id)
         .single()
-      if (!booking) {
+      if (!paymentBooking) {
         throw new Error('Booking not found for payment')
       }
-      const { data: brand } = await supabase
+      const { data: brandPayment } = await supabase
         .from('brands')
         .select('owner_id')
-        .eq('id', booking.brand_id)
+        .eq('id', paymentBooking.brand_id)
         .single()
-      if (!brand || brand.owner_id !== (await getCurrentUserId(supabase))) {
+      if (!brandPayment || brandPayment.owner_id !== (await getCurrentUserId(supabase))) {
         throw new Error('Not the brand owner for this payment')
       }
       return true
@@ -167,28 +167,28 @@ export async function requireOwner(resourceId: string, tableName: 'brands' | 'bo
       if (!refund) {
         throw new Error('Refund not found')
       }
-      const { data: payment } = await supabase
+      const { data: refundPayment } = await supabase
         .from('payments')
         .select('booking_id')
         .eq('id', refund.payment_id)
         .single()
-      if (!payment) {
+      if (!refundPayment) {
         throw new Error('Payment not found for refund')
       }
-      const { data: booking } = await supabase
+      const { data: refundBooking } = await supabase
         .from('bookings')
         .select('brand_id')
-        .eq('id', payment.booking_id)
+        .eq('id', refundPayment.booking_id)
         .single()
-      if (!booking) {
+      if (!refundBooking) {
         throw new Error('Booking not found for refund payment')
       }
-      const { data: brand } = await supabase
+      const { data: brandRefund } = await supabase
         .from('brands')
         .select('owner_id')
-        .eq('id', booking.brand_id)
+        .eq('id', refundBooking.brand_id)
         .single()
-      if (!brand || brand.owner_id !== (await getCurrentUserId(supabase))) {
+      if (!brandRefund || brandRefund.owner_id !== (await getCurrentUserId(supabase))) {
         throw new Error('Not the brand owner for this refund')
       }
       return true
