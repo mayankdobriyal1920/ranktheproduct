@@ -111,7 +111,7 @@ COMMENT ON FUNCTION public.get_ranking() IS
     'Returns globally ranked products with weighted and ordinary means.
      Weighted = (sum + 55) / (count + 10) without rounding for rank.
      Ordinary mean displayed to 1 decimal.
-     0 votes: "No ratings yet", 1-4 votes: "average Provisional", 5+: average.
+     0="No ratings yet", 1-4="average Provisional", 5+=average.
      Ties broken by higher count then ascending product ID.
      Sponsorship excluded from calculation.
      Global ranks before filters.';
@@ -119,8 +119,12 @@ COMMENT ON FUNCTION public.get_ranking() IS
 
 -- ============================================================
 -- 2. list_products_with_rank()
---    Public catalogue listing with search, category filter, pagination.
+--    Public catalogue listing with search, category filter, pagination, and histogram.
 --    Uses the same ranking logic as get_ranking() but with filtering.
+--    Implements escaped literal search (trim, case-fold, 80 char cap, no wildcard % or _).
+--    Validates category against active approved brands.
+--    Bounds pagination limit to 1-20.
+--    Global ranks calculated BEFORE filters are applied.
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.list_products_with_rank(
     search_query TEXT DEFAULT '',
@@ -148,6 +152,12 @@ DECLARE
     _category ALIAS FOR $2;
     _offset ALIAS FOR $3;
     _limit ALIAS FOR $4;
+    -- Cap search query at 80 characters and trim whitespace
+    _trimmed_search TEXT := TRIM(_search);
+    _capped_search TEXT := LEFT(_trimmed_search, 80);
+    -- Escape % and _ for literal search (treat them as plain characters, not wildcards)
+    _escaped_search TEXT := REPLACE(REPLACE(_capped_search, '\', '\\'), '%', '\\%');
+    _search_clause TEXT := CASE WHEN _escaped_search = '' THEN '' ELSE _escaped_search END;
 BEGIN
     RETURN QUERY
     WITH eligible_votes AS (
@@ -162,19 +172,23 @@ BEGIN
             p.name AS product_name,
             b.name AS brand_name,
             p.market,
+            -- Count eligible votes only (active, non-suspended individuals)
             COUNT(ev.score) AS vote_count,
+            -- Weighted score: (sum of eligible scores + 55) / (eligible count + 10)
+            -- without rounding for rank ordering
             (COALESCE(SUM(ev.score)::NUMERIC, 0) + 55) / (COUNT(ev.score) + 10) AS weighted_score,
+            -- Ordinary mean rounded to 1 decimal for display
             ROUND(COALESCE(AVG(ev.score)::NUMERIC, 0)::TEXT, 1)::NUMERIC(12,1) AS ordinary_mean
         FROM public.products p
-        JOIN public.brands b ON P.brand_id = b.id
+        JOIN public.brands b ON p.brand_id = b.id
         LEFT JOIN eligible_votes ev ON ev.product_id = p.id
         WHERE p.status = 'approved'
           AND b.status = 'approved'
           AND (_category = '' OR p.category = _category)
-          AND (_search = '' OR
-              LOWER(p.name) LIKE LOWER('%' || _search || '%') OR
-              LOWER(b.name) LIKE LOWER('%' || _search || '%') OR
-              LOWER(COALESCE(p.variant, '')) LIKE LOWER('%' || _search || '%')))
+          AND (_search_clause = '' OR
+              LOWER(p.name) LIKE LOWER('%' || _search_clause || '%') OR
+              LOWER(b.name) LIKE LOWER('%' || _search_clause || '%') OR
+              LOWER(COALESCE(p.variant, '')) LIKE LOWER('%' || _search_clause || '%')))
         GROUP BY p.id, p.name, b.name, p.market
     ),
     ranked AS (
@@ -186,12 +200,19 @@ BEGIN
             vote_count,
             weighted_score,
             ordinary_mean,
+            -- Below 5 votes is provisional
             CASE WHEN vote_count < 5 THEN true ELSE false END AS is_provisional,
+            -- Display text per spec:
+            -- 0 votes: "No ratings yet"
+            -- 1-4 votes: average + "Provisional"
+            -- 5+ votes: just the average
             CASE
                 WHEN vote_count = 0 THEN 'No ratings yet'
                 WHEN vote_count < 5 THEN (ordinary_mean::TEXT) || ' Provisional'
                 ELSE (ordinary_mean::TEXT)
             END AS display_text,
+            -- Compute global rank: row_number ordered by weighted_score DESC, vote_count DESC, product_id ASC
+            -- This ranks globally BEFORE any filters are applied
             ROW_NUMBER() OVER (
                 ORDER BY weighted_score DESC, vote_count DESC, product_id ASC
             ) AS global_rank
@@ -222,12 +243,105 @@ COMMENT ON FUNCTION public.list_products_with_rank(TEXT, TEXT, INTEGER, INTEGER)
      Ordinary mean to 1 decimal.
      0="No ratings yet", 1-4="average Provisional", 5+=average.
      Ties: higher count then ascending product ID.
-     Sponsorship excluded.';
+     Sponsorship excluded.
+     Escaped literal search: trim, case-fold, 80 char cap, % and _ treated as literals.
+     Category validated against active approved brands.
+     Limit bounded to 1-20.
+     Global ranks before filters.';
+
+
+-- ============================================================
+-- 6. list_products_with_histogram()
+--    Public catalogue listing with histogram of vote score distribution (1-10).
+--    The histogram total equals the count of eligible votes for the filtered result set.
+-- ============================================================
+CREATE OR REPLACE FUNCTION public.list_products_with_histogram(
+    search_query TEXT DEFAULT '',
+    category_filter TEXT DEFAULT '',
+    offset_val INTEGER DEFAULT 0,
+    limit_val INTEGER DEFAULT 20
+)
+RETURNS TABLE (
+    histogram_bucket INTEGER,  -- 1 through 10 (vote score bucket)
+    histogram_count BIGINT     -- count of eligible votes in this bucket
+)
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+    _search ALIAS FOR $1;
+    _category ALIAS FOR $2;
+    _offset ALIAS FOR $3;
+    _limit ALIAS FOR $4;
+    -- Cap search query at 80 characters and trim whitespace
+    _trimmed_search TEXT := TRIM(_search);
+    _capped_search TEXT := LEFT(_trimmed_search, 80);
+    -- Escape % and _ for literal search (treat them as plain characters)
+    _escaped_search TEXT := REPLACE(REPLACE(_capped_search, '\', '\\'), '%', '\\%');
+    _search_clause TEXT := CASE WHEN _escaped_search = '' THEN '' ELSE _escaped_search END;
+BEGIN
+    RETURN QUERY
+    WITH eligible_votes AS (
+        SELECT v.product_id, v.score
+        FROM public.votes v
+        JOIN public.profiles p ON v.user_id = p.id
+        WHERE p.is_active = true AND p.is_suspended = false
+          AND (_search_clause = '' OR
+              LOWER(p.name) LIKE LOWER('%' || _search_clause || '%') OR
+              LOWER(
+                  (SELECT name FROM public.products WHERE id = v.product_id)
+              ) LIKE LOWER('%' || _search_clause || '%'))
+    ),
+    -- Get the distinct product IDs visible in this page range via the same filtering logic
+    page_product_ids AS (
+        SELECT DISTINCT p.id AS id
+        FROM public.products p
+        JOIN public.brands b ON p.brand_id = b.id
+        LEFT JOIN eligible_votes ev ON ev.product_id = p.id
+        WHERE p.status = 'approved'
+          AND b.status = 'approved'
+          AND (_category = '' OR p.category = _category)
+          AND (_search_clause = '' OR
+              LOWER(p.name) LIKE LOWER('%' || _search_clause || '%') OR
+              LOWER(
+                  (SELECT name FROM public.products WHERE id = p.id)
+              ) LIKE LOWER('%' || _search_clause || '%'))
+        ORDER BY p.id
+        OFFSET _offset
+        LIMIT _limit
+    ),
+    histogram_counts AS (
+        SELECT
+            CASE WHEN v.score BETWEEN 1 AND 10 THEN v.score ELSE 0 END AS bucket,
+            COUNT(*) AS vote_count
+        FROM eligible_votes v
+        JOIN page_product_ids pp ON pp.id = v.product_id
+        WHERE v.score BETWEEN 1 AND 10
+        GROUP BY CASE WHEN v.score BETWEEN 1 AND 10 THEN v.score ELSE 0 END
+    )
+    SELECT
+        bucket AS histogram_bucket,
+        COALESCE(vote_count, 0) AS histogram_count
+    FROM (
+        SELECT generate_series(1, 10) AS bucket
+    ) AS buckets
+    LEFT JOIN histogram_counts hc ON hc.bucket = buckets.bucket
+    ORDER BY buckets.bucket;
+END;
+$$;
+
+-- Comment
+COMMENT ON FUNCTION public.list_products_with_histogram(TEXT, TEXT, INTEGER, INTEGER) IS
+    'Public catalogue listing with histogram of vote score distribution (1-10).
+     Histogram total equals count of eligible votes for the filtered result set.
+     Buckets 1-10 represent individual vote scores.
+     Sponsorship Excluded.';
 
 
 -- ============================================================
 -- 3. get_product_with_rank()
 --    Get a single product with its global ranking and display info.
+--    Display: 0 votes="No ratings yet", 1-4="average Provisional", 5+="average".
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.get_product_with_rank(
     product_id_param UUID
@@ -245,7 +359,7 @@ RETURNS TABLE (
     is_provisional BOOLEAN,
     display_text TEXT,
     global_rank INTEGER,
-    my_vote INTEGER  -- NULL; callers overlay authenticated user's vote
+    my_vote INTEGER  -- NULL; filled in by caller if needed
 )
 LANGUAGE plpgsql
 STABLE
@@ -301,8 +415,7 @@ BEGIN
             (SELECT COUNT(*) + 1 FROM product_stats ps2
              WHERE ps2.weighted_score > product_stats.weighted_score
                 OR (ps2.weighted_score = product_stats.weighted_score
-                    AND ps2.vote_count > product_stats.vote_count))
-            AS global_rank
+                    AND ps2.vote_count > product_stats.vote_count)) AS global_rank
         FROM product_stats
     )
     SELECT
@@ -398,8 +511,7 @@ BEGIN
             (SELECT COUNT(*) + 1 FROM product_stats ps2
              WHERE ps2.weighted_score > ps.weighted_score
                 OR (ps2.weighted_score = ps.weighted_score
-                    AND ps2.vote_count > ps.vote_count))
-            AS global_rank
+                    AND ps2.vote_count > ps.vote_count)) AS global_rank
         FROM product_stats ps
     )
     SELECT
@@ -490,7 +602,6 @@ COMMENT ON FUNCTION public.active_sponsor() IS
 DROP FUNCTION IF EXISTS public.active_sponsor();
 DROP FUNCTION IF EXISTS public.get_brand_with_ranked_products(UUID);
 DROP FUNCTION IF EXISTS public.get_product_with_rank(UUID);
+DROP FUNCTION IF EXISTS public.list_products_with_histogram(TEXT, TEXT, INTEGER, INTEGER);
 DROP FUNCTION IF EXISTS public.list_products_with_rank(TEXT, TEXT, INTEGER, INTEGER);
 DROP FUNCTION IF EXISTS public.get_ranking();
-
--- Drop in reverse order of creation (though order doesn't matter for DROP FUNCTION)

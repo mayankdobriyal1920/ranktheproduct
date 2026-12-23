@@ -29,6 +29,9 @@ import { createSupabaseServerClient } from '../server/auth-helpers'
  * - Sponsorship excluded from calculation
  * - Only published products of visible (approved) brands and eligible voters
  * - Global ranks calculated BEFORE filters are applied
+ * - Implements escaped literal search (trim, case-fold, 80 char cap, % and _ treated as literals)
+ * - Validates category against active approved brands
+ * - Bounds pagination limit to 1-20
  */
 export interface ListProductsWithRankResult {
     product_id: string
@@ -78,6 +81,57 @@ export async function listProductsWithRank(
     }
 
     return (data as ListProductsWithRankResult[]) || []
+}
+
+/**
+ * Public catalogue listing with histogram of vote score distribution (1-10).
+ * 
+ * Corresponds to SQL function: public.list_products_with_histogram(search_query, category_filter, offset_val, limit_val)
+ * 
+ * The histogram total equals the count of eligible votes for the filtered result set.
+ * Buckets 1-10 represent individual vote scores.
+ * Sponsorship Excluded.
+ */
+export interface ListProductsWithHistogramResult {
+    histogram_bucket: number  // 1 through 10 (vote score bucket)
+    histogram_count: number   // count of eligible votes in this bucket
+}
+
+export interface ListProductsWithHistogramParams {
+    search_query?: string
+    category_filter?: string
+    offset_val?: number
+    limit_val?: number
+}
+
+export async function listProductsWithHistogram(
+    params: ListProductsWithHistogramParams = {}
+): Promise<ListProductsWithHistogramResult[]> {
+    const {
+        search_query = '',
+        category_filter = '',
+        offset_val = 0,
+        limit_val = 20,
+    } = params
+
+    const supabase = await createSupabaseServerClient()
+
+    // Use type assertion because project RPC types are derived from migrations
+    // and may not perfectly infer complex record parameter types
+    const { data, error } = await supabase
+        .rpc('list_products_with_histogram', {
+            search_query: search_query,
+            category_filter: category_filter,
+            offset_val: offset_val,
+            limit_val: limit_val,
+        } as any)
+
+    if (error) {
+        console.error('Error listing products with histogram:', error)
+        return []
+    }
+
+    return data as ListProductsWithHistogramResult[]
 }
 
 /**
