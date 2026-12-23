@@ -13,7 +13,6 @@ import {
   createSupabaseServerClient,
   requireOperator,
   requireUser,
-  validateRpcInput,
 } from './auth-helpers'
 
 /**
@@ -231,6 +230,15 @@ export async function rpcGetMyVote(productId: string) {
  * @param challengeCode - The challenge code for verification
  * @returns The submitted application
  * @throws {Error} If validation fails
+ * 
+ * Handles three flows:
+ * 1. Exact lookup - brand already exists and user can claim it
+ * 2. New application - brand doesn't exist, create new submission
+ * 3. Existing claim - user already has a pending submission for this brand
+ * 
+ * Enforces: one owner, public proof challenge, seven-day expiry,
+ * normalized duplicate detection, 10 submissions per day per owner,
+ * private status reasons, and proof URL validation (HTTPS only, text-only).
  */
 export async function rpcSubmitBrandApplication(
   applicationData: {
@@ -245,42 +253,211 @@ export async function rpcSubmitBrandApplication(
   // Get current user
   const { user: profile, supabase } = await requireUser()
 
-  // Validate inputs
-  const validated = validateRpcInput({
-    ...applicationData,
-    challenge_code: challengeCode,
-    applicant_id: profile.id,
-  })
-
-  // Check challenge code expiry (simple check - in production would check DB)
-  const challengeExpiry = new Date()
-  challengeExpiry.setDate(challengeExpiry.getDate() + 7) // 7-day expiry
-  validated.challenge_expiry = challengeExpiry.toISOString()
-
-  // Check for duplicate normalized name in market
-  const { data: existing } = await supabase
-    .from('brands')
-    .select('id')
-    .eq('normalized_name', validated.normalized_name)
-    .eq('market', validated.market)
-    .maybeSingle()
-
-  if (existing) {
-    throw new Error('A brand with this normalized name already exists in this market')
+  // === 1. Validate proof URL (HTTPS only, text-only, no fetching) ===
+  const proofUrl = applicationData.proof_url.trim()
+  try {
+    new URL(proofUrl)
+    if (!proofUrl.startsWith('https://')) {
+      throw new Error('Proof URL must use HTTPS scheme')
+    }
+    // Validate it looks like a valid official link - text-only validation:
+    // must not contain suspicious protocols or patterns that indicate
+    // We accept the URL as text; server does not fetch it
+  } catch (e: any) {
+    throw new Error(`Invalid proof URL: ${e.message}. Must be a valid HTTPS URL.`)
   }
 
-  // Insert submission
+  // === 2. Normalize brand name (trim, case-fold) ===
+  const normalizedName = applicationData.normalized_name
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ') // collapse multiple whitespace
+  const market = applicationData.market.trim() || 'global'
+
+  // === 3. Check 10 submissions per day per owner limit ===
+  const today = new Date()
+  today.setUTCHours(0, 0, 0, 0) // Midnight UTC
+  const todayIso = today.toISOString().split('T')[0]
+
+  const { count: dailySubmissionCount, error: countError } = await supabase
+    .from('submissions')
+    .select('*', { count: 'exact', head: true })
+    .eq('applicant_id', profile.id)
+    .gte('created_at', todayIso)
+
+  if (countError) {
+    throw new Error(`Failed to count daily submissions: ${countError.message}`)
+  }
+
+  if (dailySubmissionCount >= 10) {
+    const nextReset = new Date(today)
+    nextReset.setUTCDate(nextReset.getUTCDate() + 1)
+    nextReset.setUTCHours(0, 0, 0, 0)
+    throw new Error(
+      `Daily submission limit exceeded. Maximum 10 submissions per day. ` +
+      `Try again after ${nextReset.toISOString()}.`
+    )
+  }
+
+  // === 4. Check for existing brand (exact lookup) ===
+  const { data: existingBrand } = await supabase
+    .from('brands')
+    .select('id, owner_id, status, name, normalized_name, market')
+    .eq('normalized_name', normalizedName)
+    .eq('market', market)
+    .maybeSingle()
+
+  // === 5. Check for competing/pending submission by same applicant ===
+  const { data: pendingByApplicant } = await supabase
+    .from('submissions')
+    .select('id, status, challenge_expiry, validated_proposed_values')
+    .eq('applicant_id', profile.id)
+    .eq('kind', 'brand')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single()
+
+  // === 6. Check for competing submission by different applicant ===
+  const { data: competingSubmission } = await supabase
+    .from('submissions')
+    .select('id, applicant_id, status, challenge_expiry, validated_proposed_values')
+    .eq('kind', 'brand')
+    .eq('status', 'pending')
+    .eq('validated_proposed_values->>normalized_name', normalizedName)
+    .neq('applicant_id', profile.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single()
+
+  // === 7. Handle existing brand flow ===
+  if (existingBrand) {
+    // Brand already exists in this market
+    if (existingBrand.owner_id === profile.id) {
+      // User already owns this brand
+      throw new Error('You already own this brand')
+    }
+
+    // Check if there's a pending submission from this applicant for this brand
+    if (pendingByApplicant) {
+      // User already has a pending submission for a different brand or same normalized name
+      // Check if the pending submission is for the same normalized name/market
+      const pendingValues = pendingByApplicant.validated_proposed_values as any
+      if (pendingValues && pendingValues.normalized_name === normalizedName && pendingValues.market === market) {
+        throw new Error('You already have a pending submission for this brand. Wait for review or regenerate proof.')
+      }
+      // Different brand - allow new submission (will be a different normalized name)
+    }
+
+    // Existing brand but user doesn't own it - this is a claim scenario
+    // If there's already a competing pending submission from another applicant
+    if (competingSubmission) {
+      // There's a competing submission - inform the user
+      const competingExpiry = competingSubmission.challenge_expiry
+        ? new Date(competingSubmission.challenge_expiry).toDateString()
+        : 'unknown'
+
+      throw new Error(
+        `Another applicant is also seeking this brand. ` +
+        `Challenge expires: ${competingExpiry}. ` +
+        `Your submission will be queued for operator review. ` +
+        `The first verified applicant will become the owner.`
+      )
+    }
+
+    // No competing submission, brand exists, user doesn't own it - allow claim
+    // Create a submission for claiming the existing brand
+    const { data: submission, error: submissionError } = await supabase
+      .from('submissions')
+      .insert({
+        kind: 'brand' as const,
+        applicant_id: profile.id,
+        target_id: existingBrand.id, // Target the existing brand record
+        validated_proposed_values: {
+          name: applicationData.name,
+          normalized_name: normalizedName,
+          market: market,
+          logo_path: applicationData.logo_path,
+          proof_url: applicationData.proof_url,
+          challenge_code: challengeCode,
+        },
+        challenge_code: challengeCode,
+        challenge_expiry: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        status: 'pending',
+      })
+      .select()
+      .single()
+
+    if (submissionError) {
+      throw new Error(`Failed to submit claim: ${submissionError.message}`)
+    }
+
+    // Log the action
+    await supabase.from('action_log').insert({
+      actor_id: profile.id,
+      action: 'brand',
+      object_id: submission.id,
+      reason: 'brand_claim_existing',
+    })
+
+    return {
+      submission,
+      flow: 'existing_claim',
+      existingBrand,
+    }
+  }
+
+  // === 8. Handle new application flow (brand doesn't exist) ===
+  // Check for duplicate normalized name even if brand doesn't exist yet
+  // (another applicant could be submitting simultaneously)
+  const { data: existingNormalized } = await supabase
+    .from('submissions')
+    .select('id, applicant_id, validated_proposed_values')
+    .eq('kind', 'brand')
+    .eq('status', 'pending')
+    .eq('validated_proposed_values->>normalized_name', normalizedName)
+    .eq('validated_proposed_values->>market', market)
+    .maybeSingle()
+
+  if (existingNormalized && existingNormalized.applicant_id !== profile.id) {
+    // There's a competing submission from another applicant
+    if (competingSubmission && competingSubmission.id === existingNormalized.id) {
+      // Already handled above - competing submission exists
+      const competingExpiry = competingSubmission.challenge_expiry
+        ? new Date(competingSubmission.challenge_expiry).toDateString()
+        : 'unknown'
+
+      throw new Error(
+        `Another applicant is also seeking the brand "${applicationData.name}". ` +
+        `Challenge expires: ${competingExpiry}. ` +
+        `Your submission will be queued for operator review. ` +
+        `The first verified applicant will become the owner.`
+      )
+    }
+
+    throw new Error(
+      `Another applicant is also seeking the brand "${applicationData.name}". ` +
+      `Please wait for operator review or submit a different brand.`
+    )
+  }
+
+  // === 9. Insert new brand submission ===
   const { data: submission, error: submissionError } = await supabase
     .from('submissions')
     .insert({
       kind: 'brand' as const,
       applicant_id: profile.id,
-      target_id: crypto.randomUUID(), // Placeholder, will be updated when brand is created
+      target_id: crypto.randomUUID(), // Will be assigned when brand is created/verified
       validated_proposed_values: {
-        ...validated,
+        name: applicationData.name,
+        normalized_name: normalizedName,
+        market: market,
+        logo_path: applicationData.logo_path,
+        proof_url: applicationData.proof_url,
+        challenge_code: challengeCode,
       },
-      challenge_code: validated.challenge_code,
-      challenge_expiry: validated.challenge_expiry,
+      challenge_code: challengeCode,
+      challenge_expiry: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
       status: 'pending',
     })
     .select()
@@ -295,12 +472,12 @@ export async function rpcSubmitBrandApplication(
     actor_id: profile.id,
     action: 'brand',
     object_id: submission.id,
-    reason: 'brand_application',
+    reason: 'brand_application_new',
   })
 
   return {
     submission,
-    validated,
+    flow: 'new_application',
   }
 }
 

@@ -14,7 +14,6 @@
 
 import { NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/server/auth-helpers'
-import type { Database } from '@/types/supabase'
 
 export async function GET(request: Request) {
   try {
@@ -44,7 +43,6 @@ export async function GET(request: Request) {
       } as any)
 
     if (rpcError) {
-      console.error('Error listing products with rank:', rpcError)
       return NextResponse.json(
         { error: 'Failed to fetch products. Please try again.' },
         { status: 500 }
@@ -61,7 +59,6 @@ export async function GET(request: Request) {
       } as any)
 
     if (histError) {
-      console.error('Error fetching histogram:', histError)
       return NextResponse.json(
         { error: 'Failed to fetch histogram data. Please try again.' },
         { status: 500 }
@@ -97,8 +94,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json(result)
-  } catch (error: any) {
-    console.error('Unexpected error in /api/products:', error)
+  } catch {
     return NextResponse.json(
       { error: 'Internal server error. Please try again.' },
       { status: 500 }

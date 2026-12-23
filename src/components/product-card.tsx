@@ -12,7 +12,6 @@
  * Keyboard accessible: focusable with tabIndex=0, has visible focus ring.
  */
 import Link from 'next/link'
-import { getDisplayText } from '@/lib/domain'
 
 interface ProductCardProps {
   productId: string

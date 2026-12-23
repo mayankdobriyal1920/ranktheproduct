@@ -28,7 +28,6 @@
  */
 'use client'
 
-import { Suspense } from 'react'
 import { useEffect, useState } from 'react'
 import { useSearchParams, usePathname } from 'next/navigation'
 import { useDebouncedSearch } from '@/lib/hooks/use-debounced-search'
@@ -47,19 +46,6 @@ interface HomePageProduct {
   voteCount: number
   displayText: string
   isProvisional: boolean
-}
-
-interface HomePageState {
-  searchQuery: string
-  categoryFilter: string
-  sortBy: 'weighted' | 'votes' | 'name'
-  offset: number
-  limit: number
-  products: HomePageProduct[]
-  totalProducts: number
-  isLoading: boolean
-  hasMore: boolean
-  hasError: string | null
 }
 
 interface HomePageUrls {
@@ -98,7 +84,7 @@ export const HomePage = () => {
   const [categoryFilter, setCategoryFilter] = useState(initialCategory || '')
   const [sortBy, setSortBy] = useState(initialSort || 'weighted')
   const [offset, setOffset] = useState(initialOffset)
-  const [limit, setLimit] = useState(initialLimit)
+  const [limit] = useState(initialLimit)
   const [products, setProducts] = useState<HomePageProduct[]>([])
   const [totalProducts, setTotalProducts] = useState(0)
   const [isLoading, setIsLoading] = useState(false)
@@ -155,7 +141,7 @@ export const HomePage = () => {
     restoreFromUrl()
 
     // Listen for Back/Forward button changes
-    const handlePopstate = (e: PopStateEvent) => {
+    const handlePopstate = () => {
       restoreFromUrl()
     }
 
@@ -219,7 +205,7 @@ export const HomePage = () => {
       )
 
     } catch (err: any) {
-      console.error('Failed to fetch products:', err)
+      // Error fetching products - handled by setHasError
       setHasError(err.message || 'Failed to load products')
     } finally {
       setIsLoading(false)

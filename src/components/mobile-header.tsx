@@ -40,9 +40,6 @@ export const MobileHeader = ({
 
   // State for controlled inputs
   const [searchQuery, setSearchQuery] = useState(currentSearch)
-  const [selectedCategory, setSelectedCategory] = useState(
-    currentCategory || initialCategories?.[0]?.value || ''
-  )
   const [sortBy, setSortBy] = useState(currentSort)
 
   // Debounced search - updates URL after 250ms

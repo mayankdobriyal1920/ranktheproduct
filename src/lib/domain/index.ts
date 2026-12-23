@@ -12,7 +12,6 @@
  * perfectly inferred. These functions work correctly at runtime.
  */
 
-import type { Database } from '@/types/supabase'
 import { createSupabaseServerClient } from '../server/auth-helpers'
 
 /**
@@ -76,7 +75,6 @@ export async function listProductsWithRank(
         } as any)
 
     if (error) {
-        console.error('Error listing products with rank:', error)
         return []
     }
 
@@ -127,7 +125,6 @@ export async function listProductsWithHistogram(
         } as any)
 
     if (error) {
-        console.error('Error listing products with histogram:', error)
         return []
     }
 

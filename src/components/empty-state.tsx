@@ -7,8 +7,6 @@
  * - Action button support
  * - Multiple variants (no-results, no-search, loading error)
  */
-import { useSearchParams } from 'next/navigation'
-
 interface EmptyStateProps {
   /** Variant of empty state */
   variant?: 'no-results' | 'no-search' | 'error' | 'load-more-disabled'
@@ -35,8 +33,6 @@ export const EmptyState = ({
   showClearFilters,
   clearUrl,
 }: EmptyStateProps) => {
-  const searchParams = useSearchParams()
-
   return (
     <section
       className="empty-state min-h-[400px] flex flex-col items-center justify-center py-12"

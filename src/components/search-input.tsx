@@ -9,7 +9,7 @@
  * - Keyboard accessible (Esc to clear, Cmd/Ctrl+K focus)
  * - Autocomplete search for brand/product names
  */
-import { useRef, useEffect, useState } from 'react'
+import { useRef, useEffect } from 'react'
 
 interface SearchInputProps {
   /** Current search value (controlled) */

@@ -10,8 +10,7 @@
  * - ARIA live region for status updates
  * - Esc focus management
  */
-import { useSearchParams, usePathname } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 interface LoadMoreButtonProps {
   /** Current offset (number of items already loaded) */
@@ -34,9 +33,6 @@ export const LoadMoreButton = ({
   loadingMessage = 'Loading more products...',
 }: LoadMoreButtonProps) => {
   const [isLoading, setIsLoading] = useState(false)
-  const [hasMore, setHasMore] = useState(true)
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
 
   // Determine if there are more products available
   const willHaveMore = currentOffset + 20 < totalProducts
@@ -53,13 +49,8 @@ export const LoadMoreButton = ({
     setIsLoading(true)
     try {
       await onLoadMore(currentOffset)
-      // After loading, check if there's more
-      const newSearchParams = useSearchParams()
-      // Re-fetch total from server or use cached
-      setHasMore(newSearchParams.get('limit') !== null) // simplified
-    } catch (error) {
+    } catch {
       // Error handled by caller - show error state
-      console.error('Load more failed:', error)
     } finally {
       setIsLoading(false)
     }
