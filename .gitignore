@@ -1,0 +1,18 @@
+# Next.js build artifacts
+.next/
+
+# Dependencies
+node_modules/
+
+# TypeScript
+tsconfig.json
+
+# Environment
+next-env.d.ts
+
+# Package lock
+package-lock.json
+
+# Built assets
+dist/
+.env*
