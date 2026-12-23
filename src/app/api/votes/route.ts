@@ -62,8 +62,6 @@ export async function POST(request: Request) {
       data: result,
     })
   } catch (error: any) {
-    console.error('Vote API error:', error)
-
     // Handle specific error types
     if (error.message.includes('Unauthenticated')) {
       return NextResponse.json(

@@ -54,11 +54,11 @@ vi.mock('@supabase/ssr', () => ({
 }))
 
 // Mock react-dom
-vi.mock('react-dom', asyncImport => {
-  const actual = await actualImport()
+vi.mock('react-dom', async () => {
+  const actual = await import('react-dom')
   return {
     ...actual,
-    render: async (...args) => {
+    render: async (...args: unknown[]) => {
       const result = await actual.render(...args)
       return result
     },

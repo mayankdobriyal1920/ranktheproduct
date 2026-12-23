@@ -19,13 +19,9 @@
 "use client";
 
 import { useEffect } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 export default function LoginPage() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const returnPath = searchParams.get('returnPath') || '/me'
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {

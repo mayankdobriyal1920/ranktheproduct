@@ -41,8 +41,6 @@ export async function GET(request: Request) {
       },
     })
   } catch (error: any) {
-    console.error('Get my vote API error:', error)
-
     if (error.message.includes('Unauthenticated')) {
       return NextResponse.json(
         { error: 'Authentication required. Please sign in.' },

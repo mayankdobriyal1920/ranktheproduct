@@ -215,7 +215,7 @@ export async function requireOperator(): Promise<{
   supabase: SupabaseClient<Database>
 }> {
   const supabase = await createSupabaseServerClient()
-  const { data: user, error: userError } = await supabase.auth.getUser()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
 
   if (userError || !user) {
     throw new Error('Forbidden: Operator access required')
@@ -319,7 +319,7 @@ export async function isCurrentUserActive(): Promise<boolean> {
   }
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_active')
+    .select('is_active, is_suspended')
     .eq('id', user.id)
     .single()
   if (profileError || !profile) {
@@ -425,7 +425,7 @@ export function validateRpcInput(input: Record<string, any>): Record<string, any
  * Create a safe subset of data for browser consumption.
  * Removes any sensitive fields before sending to client.
  */
-export function sanitizeForBrowser<T>(data: T, _sensitiveFields: Set<string> = new Set()): T {
+export function sanitizeForBrowser<T>(data: T): T {
   // This is a TypeScript-cast helper; actual sanitization
   // should be done at the RPC/ query level
   return data as unknown as T

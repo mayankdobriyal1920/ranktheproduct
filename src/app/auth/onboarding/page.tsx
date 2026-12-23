@@ -63,8 +63,8 @@ export default function OnboardingPage() {
           productId: form.productId,
           timestamp: Date.now(),
         }))
-      } catch (e) {
-        console.error('Failed to store pending intent:', e)
+      } catch {
+        // Ignore sessionStorage errors
       }
       
       // Set timeout to clear the intent after 15 minutes
@@ -72,7 +72,7 @@ export default function OnboardingPage() {
         try {
           sessionStorage.removeItem('pending_return_path')
           sessionStorage.removeItem('pending_role_intent')
-        } catch (e) {
+        } catch {
           // Ignore
         }
       }, 15 * 60 * 1000) // 15 minutes
@@ -101,8 +101,7 @@ export default function OnboardingPage() {
       redirectUrl.searchParams.set('returnPath', returnPath)
       
       router.push(redirectUrl.toString())
-    } catch (err) {
-      console.error('Onboarding submit error:', err)
+    } catch {
       setError('Failed to submit onboarding form')
       setSubmitting(false)
     }
@@ -143,7 +142,7 @@ export default function OnboardingPage() {
                     name="role"
                     value="individual"
                     checked={form.role === 'individual'}
-                    onChange={(e) => setForm({ ...form, role: 'individual' })}
+                    onChange={() => setForm({ ...form, role: 'individual' })}
                   />
                   <span className="flex-1">Individual voter</span>
                 </label>
@@ -154,7 +153,7 @@ export default function OnboardingPage() {
                     name="role"
                     value="brand"
                     checked={form.role === 'brand'}
-                    onChange={(e) => setForm({ ...form, role: 'brand' })}
+                    onChange={() => setForm({ ...form, role: 'brand' })}
                   />
                   <span className="flex-1">Brand owner</span>
                 </label>
@@ -165,7 +164,7 @@ export default function OnboardingPage() {
                     name="role"
                     value="operator"
                     checked={form.role === 'operator'}
-                    onChange={(e) => setForm({ ...form, role: 'operator' })}
+                    onChange={() => setForm({ ...form, role: 'operator' })}
                   />
                   <span className="flex-1">Operator</span>
                 </label>

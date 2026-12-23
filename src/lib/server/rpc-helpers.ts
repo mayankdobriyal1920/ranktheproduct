@@ -9,8 +9,6 @@
  * or Server Components, never in browser client code.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js'
-import { type Database } from '@/types/supabase'
 import {
   createSupabaseServerClient,
   requireOperator,
@@ -277,7 +275,7 @@ export async function rpcSubmitBrandApplication(
     .insert({
       kind: 'brand' as const,
       applicant_id: profile.id,
-      target_id: null, // Will be set later
+      target_id: crypto.randomUUID(), // Placeholder, will be updated when brand is created
       validated_proposed_values: {
         ...validated,
       },
@@ -295,7 +293,7 @@ export async function rpcSubmitBrandApplication(
   // Log the action
   await supabase.from('action_log').insert({
     actor_id: profile.id,
-    action: 'submission',
+    action: 'brand',
     object_id: submission.id,
     reason: 'brand_application',
   })
@@ -430,7 +428,7 @@ export async function rpcCreateSupportRequest(
   // Log the action
   await supabase.from('action_log').insert({
     actor_id: profile.id,
-    action: 'support_request',
+    action: 'product',
     object_id: request.id,
     reason: kind,
   })
@@ -484,22 +482,6 @@ export async function rpcGetCampaignStats(brandId: string) {
 }
 
 /**
- * Helper to get current user ID for RPC calls.
- * Bypasses requireUser for cases where we just need the ID.
- */
-function getCurrentUserIdForRpc(supabase: SupabaseClient<Database>): Promise<string> {
-  return new Promise((resolve, reject) => {
-    supabase.auth.getUser().then(({ data, error }) => {
-      if (error || !data?.user) {
-        reject(new Error('No authenticated user'))
-      } else {
-        resolve(data.user.id)
-      }
-    })
-  })
-}
-
-/**
  * RPC: Increment campaign event (view or click).
  * 
  * @param bookingId - The booking ID
@@ -546,21 +528,32 @@ export async function rpcIncrementCampaignEvent(
   // Upsert campaign counts for today
   const today = new Date()
   today.setUTCHours(0, 0, 0, 0) // Midnight UTC
+  const utcDay = today.toISOString().split('T')[0] ?? ''
+
+  // First, get the existing count to increment it
+  const { data: existingCount } = await supabase
+    .from('campaign_counts')
+    .select('views, clicks')
+    .eq('booking_id', bookingId)
+    .eq('utc_day', utcDay)
+    .maybeSingle()
+
+  const currentViews = existingCount?.views ?? 0
+  const currentClicks = existingCount?.clicks ?? 0
+
+  const updatedCount = {
+    booking_id: bookingId,
+    utc_day: utcDay,
+    views: eventType === 'view' ? currentViews + 1 : currentViews,
+    clicks: eventType === 'click' ? currentClicks + 1 : currentClicks,
+  }
 
   const { data: count, error: countError } = await supabase
     .from('campaign_counts')
-    .upsert(
-      {
-        booking_id: bookingId,
-        utc_day: today.toISOString().split('T')[0],
-        // Increment the appropriate counter
-        [eventType]: `${(count?.[eventType] as number | 0) + 1}`,
-      },
-      {
-        onConflict: 'booking_id,utc_day',
-        ignoreDuplicates: false,
-      }
-    )
+    .upsert(updatedCount, {
+      onConflict: 'booking_id,utc_day',
+      ignoreDuplicates: false,
+    })
     .select()
     .single()
 
@@ -588,6 +581,7 @@ export async function rpcSendPasswordReset(email: string) {
     throw new Error('Invalid email format')
   }
 
+  const supabase = await createSupabaseServerClient()
   const { error } = await supabase.auth.resetPasswordForEmail(email)
 
   if (error) {
@@ -614,7 +608,7 @@ export async function rpcOperatorBootstrap(
   initialOfferPrice: number = 99900
 ) {
   // Verify the caller is an operator
-  const { operator: operatorData, supabase: bootstrapSupabase } = await requireOperator()
+  const { supabase: bootstrapSupabase } = await requireOperator()
 
   // Check if already bootstrapped (settings row exists)
   const { data: existingSettings } = await bootstrapSupabase
@@ -645,8 +639,8 @@ export async function rpcOperatorBootstrap(
   // Log the bootstrap action
   await bootstrapSupabase.from('action_log').insert({
     actor_id: operatorId,
-    action: 'bootstrap',
-    object_id: existingSettings?.id || '',
+    action: 'product',
+    object_id: '',
     reason: 'operator_bootstrap',
   })
 

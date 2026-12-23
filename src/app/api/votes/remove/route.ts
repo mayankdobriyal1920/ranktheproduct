@@ -19,7 +19,7 @@ const AUTHORIZED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3
 
 export async function DELETE(
   request: Request,
-  context: { params: Promise<{ productId: string }> }
+  context: { params: Promise<Record<string, string>> }
 ) {
   try {
     // 1. Verify origin on state-changing handler
@@ -27,7 +27,14 @@ export async function DELETE(
     verifyOrigin(AUTHORIZED_ORIGIN, origin)
 
     // 2. Execute RPC with validation and rate limiting
-    const { productId } = await context.params
+    const params = await context.params
+    const productId = params.productId
+    if (!productId) {
+      return NextResponse.json(
+        { error: 'productId is required' },
+        { status: 400 }
+      )
+    }
     const result = await rpcRemoveVote(productId)
 
     return NextResponse.json({
@@ -35,8 +42,6 @@ export async function DELETE(
       data: result,
     })
   } catch (error: any) {
-    console.error('Remove vote API error:', error)
-
     if (error.message.includes('Unauthenticated')) {
       return NextResponse.json(
         { error: 'Authentication required. Please sign in.' },

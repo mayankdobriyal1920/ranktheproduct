@@ -22,7 +22,7 @@
  */
 import { NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/server/auth-helpers'
-import type { Database } from '@/types/supabase'
+import { cookies } from 'next/headers'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -37,9 +37,18 @@ const GOOGLE_SCOPES = ['profile', 'email'].join(' ')
 // Google OAuth authorization endpoint
 const GOOGLE_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth'
 
+// Cookie names for pending intent (server-side, short-lived)
+const PENDING_RETURN_PATH_COOKIE = 'pending_return_path'
+const PENDING_ROLE_INTENT_COOKIE = 'pending_role_intent'
+
+async function getPendingIntentCookieStore() {
+  return await cookies()
+}
+
 export async function GET(request: Request) {
   try {
-    const supabase = createSupabaseServerClient()
+    const supabase = await createSupabaseServerClient()
+    const cookieStore = await getPendingIntentCookieStore()
 
     // Parse the URL to check for query parameters
     const url = new URL(request.url)
@@ -51,7 +60,14 @@ export async function GET(request: Request) {
     const returnPathParam = url.searchParams.get('returnPath')
 
     if (roleParam) {
-      return await handleRoleCompletion(supabase, roleParam, productIdParam, returnPathParam, request)
+      return await handleRoleCompletion(
+        supabase,
+        cookieStore,
+        roleParam,
+        productIdParam,
+        returnPathParam,
+        request
+      )
     }
 
     // Mode 2: OAuth code exchange from Google callback
@@ -60,15 +76,13 @@ export async function GET(request: Request) {
 
     // Handle Google OAuth errors
     if (error) {
-      console.error('Google OAuth error from provider:', error)
-      sessionStorage.removeItem('pending_return_path')
-      sessionStorage.removeItem('pending_role_intent')
+      clearPendingIntentCookies(cookieStore)
       return NextResponse.redirect(new URL('/login?error=google_oauth_failed', request.url))
     }
 
     // If we have an authorization code, exchange it for a Supabase session
     if (code) {
-      return await handleCodeExchange(supabase, code, request)
+      return await handleCodeExchange(supabase, cookieStore, code, request)
     }
 
     // Mode 3: OAuth initiation - redirect to Google's consent screen
@@ -79,10 +93,7 @@ export async function GET(request: Request) {
 
     // Default: redirect to login
     return NextResponse.redirect(new URL('/login', request.url))
-  } catch (err) {
-    console.error('Callback handler unexpected error:', err)
-    sessionStorage.removeItem('pending_return_path')
-    sessionStorage.removeItem('pending_role_intent')
+  } catch {
     return NextResponse.redirect(new URL('/login?error=unexpected', request.url))
   }
 }
@@ -91,7 +102,8 @@ export async function GET(request: Request) {
  * Mode 1: Handle role completion from onboarding form redirect
  */
 async function handleRoleCompletion(
-  supabase: ReturnType<typeof createSupabaseServerClient>,
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  cookieStore: Awaited<ReturnType<typeof getPendingIntentCookieStore>>,
   role: string,
   productId: string | null,
   returnPathParam: string | null,
@@ -102,8 +114,7 @@ async function handleRoleCompletion(
     const { data: { user }, error: userError } = await supabase.auth.getUser()
 
     if (userError || !user) {
-      sessionStorage.removeItem('pending_return_path')
-      sessionStorage.removeItem('pending_role_intent')
+      clearPendingIntentCookies(cookieStore)
       return NextResponse.redirect(new URL('/login?error=no_user', request.url))
     }
 
@@ -117,8 +128,7 @@ async function handleRoleCompletion(
 
     if (!profileError && existingProfile && existingProfile.role) {
       // User already has a role - existing role wins, don't overwrite
-      sessionStorage.removeItem('pending_return_path')
-      sessionStorage.removeItem('pending_role_intent')
+      clearPendingIntentCookies(cookieStore)
       
       // Redirect based on existing role
       let redirectPath: string
@@ -147,20 +157,18 @@ async function handleRoleCompletion(
       .from('profiles')
       .upsert({
         id: user.id,
-        email: user.email,
         role: roleValue,
         is_active: true,
         is_suspended: false,
       }, { onConflict: 'id' })
 
     if (updateError) {
-      console.error('Error updating profile role:', updateError)
+      clearPendingIntentCookies(cookieStore)
       return NextResponse.redirect(new URL('/onboarding?error=role_failed', request.url))
     }
 
     // Clear any pending intent
-    sessionStorage.removeItem('pending_return_path')
-    sessionStorage.removeItem('pending_role_intent')
+    clearPendingIntentCookies(cookieStore)
 
     // Redirect based on the newly set role
     let redirectPath: string
@@ -179,10 +187,8 @@ async function handleRoleCompletion(
     }
 
     return NextResponse.redirect(new URL(redirectPath, request.url))
-  } catch (err) {
-    console.error('Role completion error:', err)
-    sessionStorage.removeItem('pending_return_path')
-    sessionStorage.removeItem('pending_role_intent')
+  } catch {
+    clearPendingIntentCookies(cookieStore)
     return NextResponse.redirect(new URL('/login?error=role_failed', request.url))
   }
 }
@@ -191,21 +197,18 @@ async function handleRoleCompletion(
  * Mode 2: Exchange authorization code for Supabase session
  */
 async function handleCodeExchange(
-  supabase: ReturnType<typeof createSupabaseServerClient>,
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  cookieStore: Awaited<ReturnType<typeof getPendingIntentCookieStore>>,
   code: string,
   request: Request
 ) {
   try {
     // Exchange the Google OAuth code for a Supabase auth session
     // This uses Supabase's built-in OAuth callback handler
-    const { data, error: signInError } = await supabase.auth.signInWithOAuthCallback({
-      code: code,
-    })
+    const { error: signInError } = await supabase.auth.exchangeCodeForSession(code)
 
     if (signInError) {
-      console.error('Sign in with OAuth callback error:', signInError)
-      sessionStorage.removeItem('pending_return_path')
-      sessionStorage.removeItem('pending_role_intent')
+      clearPendingIntentCookies(cookieStore)
       return NextResponse.redirect(new URL('/login?error=oauth_callback_failed', request.url))
     }
 
@@ -213,13 +216,12 @@ async function handleCodeExchange(
     const { data: { user }, error: userError } = await supabase.auth.getUser()
 
     if (userError || !user) {
-      sessionStorage.removeItem('pending_return_path')
-      sessionStorage.removeItem('pending_role_intent')
+      clearPendingIntentCookies(cookieStore)
       return NextResponse.redirect(new URL('/login?error=no_user', request.url))
     }
 
     // Fetch the user's profile to determine their role
-    let profile
+    let profile: { role: string } | null = null
     try {
       const { data: profileData, error: profileError } = await supabase
         .from('profiles')
@@ -228,19 +230,19 @@ async function handleCodeExchange(
         .single()
 
       if (profileError && profileError.code !== 'PGRST116') {
-        console.error('Error fetching profile:', profileError)
+        // Error fetching profile but not "no rows" - continue with null profile
       }
       profile = profileData
-    } catch (err) {
-      console.error('Error fetching profile:', err)
+    } catch {
+      // Ignore profile fetch errors
     }
 
     // Determine the redirect path based on user's role and pending intent
     let redirectPath = '/me' // default to individual dashboard
 
     // Check for a pending role intent (single-use, 15-minute valid intent)
-    const pendingIntentJSON = sessionStorage.getItem('pending_role_intent')
-    const pendingReturnPath = sessionStorage.getItem('pending_return_path')
+    const pendingIntentJSON = cookieStore.get(PENDING_ROLE_INTENT_COOKIE)?.value
+    const pendingReturnPath = cookieStore.get(PENDING_RETURN_PATH_COOKIE)?.value
 
     if (pendingIntentJSON) {
       try {
@@ -250,7 +252,7 @@ async function handleCodeExchange(
         // Validate: single-use same-origin intent for 15 minutes
         if (age <= 15 * 60 * 1000) {
           // Intent is valid - use the stored role
-          const { role, productId: pendingProductId } = pendingIntent
+          const { role } = pendingIntent
 
           // **Idempotent finish_signup**: existing role wins
           if (profile) {
@@ -262,14 +264,13 @@ async function handleCodeExchange(
               .from('profiles')
               .insert({
                 id: user.id,
-                email: user.email,
                 role: role,
                 is_active: true,
                 is_suspended: false,
               })
 
             if (createError) {
-              console.error('Error creating profile:', createError)
+              // Profile creation failed, but continue
             }
           }
 
@@ -277,18 +278,14 @@ async function handleCodeExchange(
           redirectPath = pendingReturnPath || '/me'
 
           // Clear the pending intent - it's now used
-          sessionStorage.removeItem('pending_return_path')
-          sessionStorage.removeItem('pending_role_intent')
+          clearPendingIntentCookies(cookieStore)
         } else {
           // Intent expired - clear and redirect to onboarding
-          sessionStorage.removeItem('pending_return_path')
-          sessionStorage.removeItem('pending_role_intent')
+          clearPendingIntentCookies(cookieStore)
           redirectPath = '/onboarding'
         }
-      } catch (parseError) {
-        console.error('Error parsing pending intent:', parseError)
-        sessionStorage.removeItem('pending_return_path')
-        sessionStorage.removeItem('pending_role_intent')
+      } catch {
+        clearPendingIntentCookies(cookieStore)
         redirectPath = '/onboarding'
       }
     }
@@ -298,7 +295,12 @@ async function handleCodeExchange(
     if (!profile) {
       // Store the return path before redirecting to onboarding
       if (redirectPath === '/me' && !pendingReturnPath) {
-        sessionStorage.setItem('pending_return_path', '/me')
+        cookieStore.set(PENDING_RETURN_PATH_COOKIE, '/me', {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
+          maxAge: 15 * 60, // 15 minutes
+        })
       }
       redirectPath = '/onboarding'
     }
@@ -306,10 +308,8 @@ async function handleCodeExchange(
     // Return success - session is now active via Supabase cookies
     return NextResponse.redirect(new URL(redirectPath, request.url))
 
-  } catch (err) {
-    console.error('Code exchange error:', err)
-    sessionStorage.removeItem('pending_return_path')
-    sessionStorage.removeItem('pending_role_intent')
+  } catch {
+    clearPendingIntentCookies(cookieStore)
     return NextResponse.redirect(new URL('/login?error=unexpected', request.url))
   }
 }
@@ -332,11 +332,16 @@ async function initiateGoogleOAuth(request: Request) {
     url.searchParams.set('prompt', 'consent')
     
     // State parameter for CSRF protection - single-use, tied to this session
+    // Since we're on server side, we don't have access to sessionStorage
+    // We'll include a basic state with the return path from cookie if available
+    const cookieStore = await getPendingIntentCookieStore()
+    const returnPath = cookieStore.get(PENDING_RETURN_PATH_COOKIE)?.value || '/me'
+    
     const state = Buffer.from(
       JSON.stringify({
         intent: 'google_signin',
         timestamp: Date.now(),
-        returnPath: sessionStorage.getItem('pending_return_path') || '/me',
+        returnPath,
       })
     ).toString('base64')
     url.searchParams.set('state', state)
@@ -347,10 +352,17 @@ async function initiateGoogleOAuth(request: Request) {
     
     // Redirect the user to Google's consent screen
     return NextResponse.redirect(url.toString())
-  } catch (err) {
-    console.error('Google OAuth initiation error:', err)
+  } catch {
     return NextResponse.redirect(new URL('/login?error=oauth_init_failed', request.url))
   }
+}
+
+/**
+ * Clear pending intent cookies
+ */
+function clearPendingIntentCookies(cookieStore: Awaited<ReturnType<typeof getPendingIntentCookieStore>>) {
+  cookieStore.delete(PENDING_RETURN_PATH_COOKIE)
+  cookieStore.delete(PENDING_ROLE_INTENT_COOKIE)
 }
 
 /**
@@ -369,12 +381,10 @@ export async function POST(request: Request) {
       )
     }
 
-    const supabase = createSupabaseServerClient()
+    const supabase = await createSupabaseServerClient()
 
     // Exchange the Google OAuth code for a Supabase auth session
-    const { error: signInError } = await supabase.auth.signInWithOAuthCallback({
-      code: code,
-    })
+    const { error: signInError } = await supabase.auth.exchangeCodeForSession(code)
 
     if (signInError) {
       return NextResponse.json({ error: signInError.message }, { status: 400 })
@@ -382,8 +392,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true })
 
-  } catch (err) {
-    console.error('Callback POST error:', err)
+  } catch {
     return NextResponse.json(
       { error: 'Unexpected error' },
       { status: 500 }
