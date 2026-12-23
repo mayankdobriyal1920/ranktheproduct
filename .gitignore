@@ -10,9 +10,6 @@ tsconfig.json
 # Environment
 next-env.d.ts
 
-# Package lock
-package-lock.json
-
 # Built assets
 dist/
 .env*

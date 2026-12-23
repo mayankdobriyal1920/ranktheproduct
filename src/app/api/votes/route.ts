@@ -19,7 +19,6 @@
 import { NextResponse } from 'next/server'
 import { verifyOrigin } from '@/lib/server/auth-helpers'
 import { rpcSetVote } from '@/lib/server/rpc-helpers'
-import type { Database } from '@/types/supabase'
 
 export const config = {
   // This Route Handler requires the user to be authenticated
@@ -27,23 +26,19 @@ export const config = {
   auth: true,
 }
 
-// Allowed origins for state-changing operations
-const AUTHORIZED_ORIGINS = [
-  process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-  'https://ranktheproduct.com',
-]
+const AUTHORIZED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
 export async function POST(request: Request) {
   try {
     // 1. Verify origin on state-changing handler
     const origin = request.headers.get('origin') || request.headers.get('referer') || ''
-    verifyOrigin(AUTHORIZED_ORIGINS[0])
+    verifyOrigin(AUTHORIZED_ORIGIN, origin)
 
     // 2. Parse and validate request body
     let body: { productId: string; score: number }
     try {
       body = await request.json()
-    } catch (error) {
+    } catch {
       return NextResponse.json(
         { error: 'Invalid JSON body' },
         { status: 400 }

@@ -12,15 +12,9 @@ import { NextResponse } from 'next/server'
 import { verifyOrigin } from '@/lib/server/auth-helpers'
 import { rpcGetMyVote } from '@/lib/server/rpc-helpers'
 
-const AUTHORIZED_ORIGINS = [
-  process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-  'https://ranktheproduct.com',
-]
+const AUTHORIZED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
-export async function GET(
-  request: Request,
-  { params }: { params: {} }
-) {
+export async function GET(request: Request) {
   try {
     // 1. Verify origin
     const url = new URL(request.url)
@@ -34,7 +28,7 @@ export async function GET(
     }
 
     const origin = request.headers.get('origin') || request.headers.get('referer') || ''
-    verifyOrigin(AUTHORIZED_ORIGINS[0])
+    verifyOrigin(AUTHORIZED_ORIGIN, origin)
 
     // 2. Execute RPC to get user's vote
     const voteScore = await rpcGetMyVote(productId)

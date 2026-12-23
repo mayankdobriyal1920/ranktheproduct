@@ -9,11 +9,14 @@
  * or Server Components, never in browser client code.
  */
 
-import { createServerClient, type SupabaseClient } from '@supabase/ssr'
-import { headers } from 'next/headers'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { type Database } from '@/types/supabase'
-import { validateRpcInput, sanitizeForBrowser } from './auth-helpers'
-import { requireUser } from './auth-helpers'
+import {
+  createSupabaseServerClient,
+  requireOperator,
+  requireUser,
+  validateRpcInput,
+} from './auth-helpers'
 
 /**
  * Rate limiting state for rolling counters.
@@ -196,10 +199,6 @@ export async function rpcRemoveVote(productId: string) {
 
   return {
     vote: existingVote,
-    product: {
-      ...product,
-      // Note: In a real app, we'd fetch updated stats
-    },
     rateLimit: 'within limits',
   }
 }
@@ -256,7 +255,6 @@ export async function rpcSubmitBrandApplication(
   })
 
   // Check challenge code expiry (simple check - in production would check DB)
-  const now = new Date()
   const challengeExpiry = new Date()
   challengeExpiry.setDate(challengeExpiry.getDate() + 7) // 7-day expiry
   validated.challenge_expiry = challengeExpiry.toISOString()
@@ -451,13 +449,14 @@ export async function rpcCreateSupportRequest(
  */
 export async function rpcGetCampaignStats(brandId: string) {
   // Verify brand ownership
+  const { user: profile, supabase } = await requireUser()
   const { data: brand, error: brandError } = await supabase
     .from('brands')
     .select('owner_id')
     .eq('id', brandId)
     .single()
 
-  if (brandError || !brand || brand.owner_id !== (await getCurrentUserIdForRpc(supabase))) {
+  if (brandError || !brand || brand.owner_id !== profile.id) {
     throw new Error('Not the brand owner')
   }
 

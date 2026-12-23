@@ -11,8 +11,9 @@
  * browser components or client code.
  */
 
-import { createServerClient, type SupabaseClient } from '@supabase/ssr'
-import { headers } from 'next/headers'
+import { createServerClient } from '@supabase/ssr'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { cookies } from 'next/headers'
 import { type Database } from '@/types/supabase'
 import type { UserRole, UserStatus } from '@/types/database'
 
@@ -21,27 +22,30 @@ import type { UserRole, UserStatus } from '@/types/database'
  * This must be called in Server Components or Route Handlers
  * with the `no cache` directive to ensure fresh reads.
  */
-export function createSupabaseServerClient(): SupabaseClient<Database> {
-  const supabase = createServerClient<Database>(
+export async function createSupabaseServerClient(): Promise<SupabaseClient<Database>> {
+  const cookieStore = await cookies()
+
+  return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {
       cookies: {
-        get(name: string) {
-          return headers().get(name) ?? undefined
+        getAll() {
+          return cookieStore.getAll()
         },
-        set(name: string, value: string, options: any) {
-          // Set cookie with appropriate security flags
-          // In production, use Secure, SameSite=Lax/Strict
-          headers().setHeader('Set-Cookie', `${name}=${value}; path=/; ${options?.expires instanceof Date ? `expires=${options.expires.toUTCString()}` : ''}; ${options?.httpOnly !== false ? 'HttpOnly' : ''}; ${options?.secure !== false ? 'Secure' : ''}; SameSite=${options?.sameSite || 'Lax'}`)
-        },
-        remove(name: string, options: any) {
-          headers().setHeader('Set-Cookie', `${name}=; path=/; Max-Age=0; SameSite=Strict`)
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options)
+            })
+          } catch {
+            // `set` is unavailable in Server Components; middleware or a
+            // Route Handler refreshes the session cookie instead.
+          }
         },
       },
     }
   )
-  return supabase
 }
 
 /**
@@ -55,7 +59,7 @@ export async function requireUser(): Promise<{
   user: Database['public']['Tables']['profiles']['Row']
   supabase: SupabaseClient<Database>
 }> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
     error: authError,
@@ -98,17 +102,21 @@ export async function requireUser(): Promise<{
  * @throws {Error} If the current user is not the owner
  */
 export async function requireOwner(resourceId: string, tableName: 'brands' | 'bookings' | 'payments' | 'refunds'): Promise<true> {
-  const supabase = createSupabaseServerClient()
-
-  let columnName: string
-  let foreignKey: string
+  const supabase = await createSupabaseServerClient()
 
   switch (tableName) {
-    case 'brands':
-      columnName = 'owner_id'
-      break
+    case 'brands': {
+      const { data: brand } = await supabase
+        .from('brands')
+        .select('owner_id')
+        .eq('id', resourceId)
+        .single()
+      if (!brand || brand.owner_id !== (await getCurrentUserId(supabase))) {
+        throw new Error('Not the brand owner')
+      }
+      return true
+    }
     case 'bookings':
-      columnName = 'brand_id'
       // Need to check through products/brands chain
       const { data: booking } = await supabase
         .from(tableName)
@@ -129,7 +137,6 @@ export async function requireOwner(resourceId: string, tableName: 'brands' | 'bo
       }
       return true
     case 'payments':
-      columnName = 'booking_id'
       // Check through booking -> brand
       const { data: payment } = await supabase
         .from(tableName)
@@ -157,7 +164,6 @@ export async function requireOwner(resourceId: string, tableName: 'brands' | 'bo
       }
       return true
     case 'refunds':
-      columnName = 'payment_id'
       // Check through payment -> booking -> brand
       const { data: refund } = await supabase
         .from(tableName)
@@ -208,7 +214,7 @@ export async function requireOperator(): Promise<{
   operator: Database['public']['Tables']['operators']['Row']
   supabase: SupabaseClient<Database>
 }> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const { data: user, error: userError } = await supabase.auth.getUser()
 
   if (userError || !user) {
@@ -219,7 +225,7 @@ export async function requireOperator(): Promise<{
   const { data: operator, error: operatorError } = await supabase
     .from('operators')
     .select('*')
-    .eq('id', data.user.id)
+    .eq('id', user.id)
     .single()
 
   if (operatorError || !operator) {
@@ -245,7 +251,7 @@ async function getCurrentUserId(supabase: SupabaseClient<Database>): Promise<str
  * Check if the current user is an operator in the database.
  */
 export async function isCurrentUserOperator(): Promise<boolean> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) {
     return false
@@ -265,7 +271,7 @@ export async function isCurrentUserOperator(): Promise<boolean> {
  * Check if the current user is a brand owner.
  */
 export async function isCurrentUserBrandOwner(): Promise<boolean> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) {
     return false
@@ -286,7 +292,7 @@ export async function isCurrentUserBrandOwner(): Promise<boolean> {
  * Check if the current user's account is suspended.
  */
 export async function isCurrentUserSuspended(): Promise<boolean> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) {
     return false
@@ -306,7 +312,7 @@ export async function isCurrentUserSuspended(): Promise<boolean> {
  * Check if the current user's account is active.
  */
 export async function isCurrentUserActive(): Promise<boolean> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) {
     return false
@@ -326,13 +332,11 @@ export async function isCurrentUserActive(): Promise<boolean> {
  * Verify origin on state-changing HTTP handlers.
  * 
  * @param expectedOrigin - The exact expected origin (scheme + host + port)
+ * @param origin - The request's Origin or Referer header value
  * @returns True if the request origin matches
  * @throws {Error} If the origin does not match
  */
-export function verifyOrigin(expectedOrigin: string): true {
-  const headersList = headers()
-  const origin = headersList.get('origin') || headersList.get('referer') || ''
-
+export function verifyOrigin(expectedOrigin: string, origin: string): true {
   // Parse the expected origin to extract scheme + host
   const expectedUrl = new URL(expectedOrigin)
   const requestOrigin = new URL(origin, 'http://dummy') // dummy protocol to just get host
@@ -354,7 +358,7 @@ export function verifyOrigin(expectedOrigin: string): true {
  * Get the current user's role from the database.
  */
 export async function getCurrentUserRole(): Promise<'individual' | 'brand' | 'operator' | 'guest'> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) {
     return 'guest'
@@ -421,7 +425,7 @@ export function validateRpcInput(input: Record<string, any>): Record<string, any
  * Create a safe subset of data for browser consumption.
  * Removes any sensitive fields before sending to client.
  */
-export function sanitizeForBrowser<T>(data: T, sensitiveFields: Set<string> = new Set()): T {
+export function sanitizeForBrowser<T>(data: T, _sensitiveFields: Set<string> = new Set()): T {
   // This is a TypeScript-cast helper; actual sanitization
   // should be done at the RPC/ query level
   return data as unknown as T

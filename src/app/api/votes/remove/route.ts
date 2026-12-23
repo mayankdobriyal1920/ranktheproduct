@@ -15,23 +15,20 @@ import { NextResponse } from 'next/server'
 import { verifyOrigin } from '@/lib/server/auth-helpers'
 import { rpcRemoveVote } from '@/lib/server/rpc-helpers'
 
-// Allowed origins for state-changing operations
-const AUTHORIZED_ORIGINS = [
-  process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-  'https://ranktheproduct.com',
-]
+const AUTHORIZED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { productId: string } }
+  context: { params: Promise<{ productId: string }> }
 ) {
   try {
     // 1. Verify origin on state-changing handler
     const origin = request.headers.get('origin') || request.headers.get('referer') || ''
-    verifyOrigin(AUTHORIZED_ORIGINS[0])
+    verifyOrigin(AUTHORIZED_ORIGIN, origin)
 
     // 2. Execute RPC with validation and rate limiting
-    const result = await rpcRemoveVote(params.productId)
+    const { productId } = await context.params
+    const result = await rpcRemoveVote(productId)
 
     return NextResponse.json({
       success: true,
