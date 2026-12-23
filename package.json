@@ -10,12 +10,14 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:db": "echo \"DB tests placeholder\"",
+    "test:db": "supabase migration exec init.sql --db-url postgresql://postpostgres:postgres@localhost:54322/postgres",
     "test:e2e": "playwright test",
     "test:a11y": "axe-cli",
+    "test:visual": "playwright test --visual-total-diff-threshold=0.1 --visual-percents-threshold=0.1",
     "db:start": "supabase start",
     "db:migrate:local": "supabase migration deploy local",
-    "db:types": "supabase gen types --project-id local --lang typescript"
+    "db:types": "supabase gen types --project-id local --lang typescript",
+    "ci": "npm run lint && npm run typecheck && npm run test && npm run test:db && npm run build && npm run test:e2e && npm run test:a11y"
   },
   "repository": {
     "type": "git",
@@ -24,19 +26,22 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "dependencies": {
     "next": "^15.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.48.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
-    "typescript": "^5.9.3",
-    "vitest": "^2.1.8",
-    "@playwright/test": "^1.48.0",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
     "eslint": "^9.17.0",
-    "eslint-plugin-react": "^7.37.4"
+    "eslint-plugin-react": "^7.37.4",
+    "jsdom": "^31.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.8"
   }
 }
