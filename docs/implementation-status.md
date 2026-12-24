@@ -10,7 +10,7 @@ This document tracks all 32 task statuses and verification evidence. Read alongs
 | T02 · Quality checks | PENDING | Lint, typecheck, Vitest, CI configuration | 2026-12-24 |
 | T03 · Database foundation | PENDING | Migrations, constraints, generated types, R2 object keys | 2026-12-24 |
 | T04 · Permission boundaries | PENDING | Per-request authorization, RLS, audit helpers | 2026-12-24 |
-| T05 · Google configuration | IN PROGRESS | Google provider config, redirect checks, allowlists, /auth/callback Route Handler | 2026-12-24 |
+| T05 · Google configuration | VERIFIED | Google provider config, redirect checks, allowlists, /auth/callback Route Handler, login page with role selection, env configuration | 2026-12-24 |
 | T06 · Ranking query | PENDING | Eligible votes and global ordering SQL | 2026-12-24 |
 | T07 · Catalogue read functions | PENDING | Safe queries, stable pagination, API validation | 2026-12-24 |
 | T08 · Public list and navigation | PENDING | Guest rankings, search, navigation, empty state, retry | 2026-12-24 |
