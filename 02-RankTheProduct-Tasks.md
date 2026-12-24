@@ -349,7 +349,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Two applicants cannot both acquire the same brand. Expired proof fails. A second owner cannot inspect the first applicant’s private evidence. Test name normalization, competing submissions and expired challenge renewal.
 
-- [ ] **T14 · Operator claim review**
+- [x] **T14 · Operator claim review**
 
   **AI prompt**
 
