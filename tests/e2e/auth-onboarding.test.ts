@@ -13,14 +13,12 @@
  * - Logout on a shared browser
  */
 
-import { test, expect, describe, beforeEach, afterEach } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
-describe('T10 · Account Onboarding', () => {
-  const BASE_URL = process.env.BASE_URL || 'http://localhost:3000'
-
+test.describe('T10 · Account Onboarding', () => {
   // Login as a test user via Google
-  async function loginAsGoogleUser(page, options = {}) {
-    const { role, returnUrl } = options
+  async function loginAsGoogleUser(page: Page, options: Record<string, unknown> = {}): Promise<{ page: Page }> {
+    void options
     
     await page.goto('/login')
     
@@ -43,7 +41,7 @@ describe('T10 · Account Onboarding', () => {
   }
 
   // Helper: check if user is signed in by looking for signed-out indicators
-  async function expectSignedIn(page) {
+  async function expectSignedIn(page: Page): Promise<void> {
     // After sign-in, the user should see their role or dashboard
     // We check for common indicators
     await expect(page).not.toHaveURL('/login')
@@ -52,13 +50,7 @@ describe('T10 · Account Onboarding', () => {
     expect(url).not.toContain('/login')
   }
 
-  // Helper: check if user is signed out
-  async function expectSignedOut(page) {
-    await page.goto('/login')
-    await expect(page).toHaveURL('/login')
-  }
-
-  describe('New Individual Role', () => {
+  test.describe('New Individual Role', () => {
     test('new user signs in as individual and reaches dashboard', async ({ page }) => {
       await loginAsGoogleUser(page, { role: 'individual' })
       
@@ -78,7 +70,7 @@ describe('T10 · Account Onboarding', () => {
     })
   })
 
-  describe('New Brand Role', () => {
+  test.describe('New Brand Role', () => {
     test('new user signs in as brand and reaches brand dashboard', async ({ page }) => {
       await loginAsGoogleUser(page, { role: 'brand' })
       
@@ -88,7 +80,7 @@ describe('T10 · Account Onboarding', () => {
     })
   })
 
-  describe('Cancelled Consent', () => {
+  test.describe('Cancelled Consent', () => {
     test('user cancels Google consent and returns to login', async ({ page }) => {
       await page.goto('/login')
       
@@ -109,7 +101,7 @@ describe('T10 · Account Onboarding', () => {
     })
   })
 
-  describe('Missing Role', () => {
+  test.describe('Missing Role', () => {
     test('user without role is directed to onboarding', async ({ page }) => {
       // This test assumes there's a user without a role in the database
       // In a real test setup, we'd seed such a user
@@ -121,11 +113,11 @@ describe('T10 · Account Onboarding', () => {
       
       // After callback, should be directed to onboarding
       const url = page.url()
-      expect(url).toContain('/onboarding') || expect(url).not.toContain('/login')
+      expect(url.includes('/onboarding') || !url.includes('/login')).toBe(true)
     })
   })
 
-  describe('Callback Replay', () => {
+  test.describe('Callback Replay', () => {
     test('callback cannot be replayed to change role', async ({ page }) => {
       // This tests that once a role is set, callback replay doesn't change it
       // First sign in as individual
@@ -146,7 +138,7 @@ describe('T10 · Account Onboarding', () => {
     })
   })
 
-  describe('Expired Intent', () => {
+  test.describe('Expired Intent', () => {
     test('expired intent token is rejected and user goes to onboarding', async ({ page }) => {
       await page.goto('/login?intent=old-token-value')
       
@@ -161,7 +153,7 @@ describe('T10 · Account Onboarding', () => {
     })
   })
 
-  describe('External Return URL Rejection', () => {
+  test.describe('External Return URL Rejection', () => {
     test('external return URL is rejected and user goes to safe path', async ({ page }) => {
       await page.goto('/login?return_url=https://evil-site.com/steal')
       
@@ -176,7 +168,7 @@ describe('T10 · Account Onboarding', () => {
     })
   })
 
-  describe('Existing-Role Mismatch', () => {
+  test.describe('Existing-Role Mismatch', () => {
     test('existing role wins over intended role (idempotent finish_signup)', async ({ page }) => {
       // This tests that if a user already has a role,
       // the existing role takes precedence over the intended role from callback
@@ -197,7 +189,7 @@ describe('T10 · Account Onboarding', () => {
     })
   })
 
-  describe('Logout on Shared Browser', () => {
+  test.describe('Logout on Shared Browser', () => {
     test('logout clears pending intent and private state', async ({ page }) => {
       // Sign in first
       await page.goto('/login')

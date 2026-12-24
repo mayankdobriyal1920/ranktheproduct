@@ -32,8 +32,6 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 AS $$
-DECLARE
-    _vote_threshold ALIAS FOR 5; -- implicit in the logic
 BEGIN
     RETURN QUERY
     WITH eligible_votes AS (
@@ -188,7 +186,7 @@ BEGIN
           AND (_search_clause = '' OR
               LOWER(p.name) LIKE LOWER('%' || _search_clause || '%') OR
               LOWER(b.name) LIKE LOWER('%' || _search_clause || '%') OR
-              LOWER(COALESCE(p.variant, '')) LIKE LOWER('%' || _search_clause || '%')))
+              LOWER(COALESCE(p.variant, '')) LIKE LOWER('%' || _search_clause || '%'))
         GROUP BY p.id, p.name, b.name, p.market
     ),
     ranked AS (

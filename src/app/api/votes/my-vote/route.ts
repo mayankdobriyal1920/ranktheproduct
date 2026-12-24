@@ -1,56 +1,49 @@
 /**
- * API Route: Get user's current vote on a product
- * 
- * GET /api/votes/my-vote?productId=uuid
- * 
- * Requirements from T04:
- * - Verify identity and current database status on each action
- * - Enforce ownership on object reads
+ * API Route: Private rating history for the caller.
+ *
+ * GET /api/votes/my-vote?productId=UUID
+ * Without productId returns the caller's full private vote history.
+ * Uses the my_votes() SQL RPC; never exposes another voter's identity.
  */
 
 import { NextResponse } from 'next/server'
 import { verifyOrigin } from '@/lib/server/auth-helpers'
-import { rpcGetMyVote } from '@/lib/server/rpc-helpers'
+import { myVotesAction } from '@/lib/server/vote-actions'
+import { createRequestId, voteError, voteErrorHttpStatus } from '@/lib/domain/votes'
 
-const AUTHORIZED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+const AUTHORIZED_ORIGIN = process.env.APP_ORIGIN || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
-export async function GET(request: Request) {
+export async function GET(request: Request): Promise<NextResponse> {
+  const requestId = createRequestId()
+
   try {
-    // 1. Verify origin
     const url = new URL(request.url)
-    const productId = url.searchParams.get('productId')
-
-    if (!productId) {
-      return NextResponse.json(
-        { error: 'productId query parameter required' },
-        { status: 400 }
-      )
-    }
-
     const origin = request.headers.get('origin') || request.headers.get('referer') || ''
-    verifyOrigin(AUTHORIZED_ORIGIN, origin)
+    if (origin) verifyOrigin(AUTHORIZED_ORIGIN, origin)
 
-    // 2. Execute RPC to get user's vote
-    const voteScore = await rpcGetMyVote(productId)
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        productId,
-        vote: voteScore !== null ? `You voted ${voteScore}/10` : 'No vote yet',
-      },
-    })
-  } catch (error: any) {
-    if (error.message.includes('Unauthenticated')) {
-      return NextResponse.json(
-        { error: 'Authentication required. Please sign in.' },
-        { status: 401 }
-      )
+    const result = await myVotesAction()
+    if (!result.ok) {
+      return NextResponse.json(result, { status: voteErrorHttpStatus(result.code) })
     }
 
+    const productId = url.searchParams.get('productId')
+    if (productId) {
+      const match = result.votes.find((vote) => vote.product_id === productId)
+      return NextResponse.json({
+        ok: true,
+        code: 'OK',
+        productId,
+        vote: match ? `You voted ${match.score}/10` : 'No vote yet',
+        score: match?.score ?? null,
+        request_id: result.request_id,
+      })
+    }
+
+    return NextResponse.json(result)
+  } catch {
     return NextResponse.json(
-      { error: 'Failed to fetch vote. Please try again.' },
-      { status: 500 }
+      voteError('RETRYABLE', 'We could not load your ratings right now. Please try again.', requestId),
+      { status: 503 }
     )
   }
 }

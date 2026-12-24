@@ -1,107 +1,50 @@
 /**
- * API Route: Vote on a product
- * 
+ * API Route: Save or update the caller's rating on a product.
+ *
  * POST /api/votes
- * 
- * Parameters (JSON body):
- * - productId: string (UUID)
- * - score: number (1-10)
- * 
- * Requirements from T04:
- * - Origin validation on state-changing HTTP handlers
- * - Require user authentication
- * - Enforce rate limits (20 votes/min, 150 votes/day)
- * - Verify identity and database status on each action
- * - Enforce ownership on object reads
- * - Return actionable validation and retry messages
+ * JSON body: { productId: UUID, score: 1..10 (integer), tried: true }
+ *
+ * Wraps the validated setVoteAction server action (SQL RPC set_vote).
+ * Returns stable codes, actionable messages, retry_after_seconds and
+ * request_id without exposing raw SQL or provider errors.
  */
 
 import { NextResponse } from 'next/server'
 import { verifyOrigin } from '@/lib/server/auth-helpers'
-import { rpcSetVote } from '@/lib/server/rpc-helpers'
+import { setVoteAction } from '@/lib/server/vote-actions'
+import { voteErrorHttpStatus, voteError, createRequestId } from '@/lib/domain/votes'
 
 export const config = {
-  // This Route Handler requires the user to be authenticated
-  // and verifies the request origin
   auth: true,
 }
 
-const AUTHORIZED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+const AUTHORIZED_ORIGIN = process.env.APP_ORIGIN || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
-export async function POST(request: Request) {
+export async function POST(request: Request): Promise<NextResponse> {
+  const requestId = createRequestId()
+
   try {
-    // 1. Verify origin on state-changing handler
     const origin = request.headers.get('origin') || request.headers.get('referer') || ''
     verifyOrigin(AUTHORIZED_ORIGIN, origin)
 
-    // 2. Parse and validate request body
-    let body: { productId: string; score: number }
+    let body: unknown
     try {
       body = await request.json()
     } catch {
       return NextResponse.json(
-        { error: 'Invalid JSON body' },
+        voteError('INVALID_INPUT', 'Send a valid JSON body with productId, score and tried.', requestId),
         { status: 400 }
       )
     }
 
-    const { productId, score } = body
-
-    if (!productId || typeof score !== 'number' || score < 1 || score > 10) {
-      return NextResponse.json(
-        { error: 'Invalid parameters: productId and score (1-10) required' },
-        { status: 400 }
-      )
-    }
-
-    // 3. Execute RPC with validation, rate limiting, and audit
-    const result = await rpcSetVote(productId, score)
-
-    return NextResponse.json({
-      success: true,
-      data: result,
+    const result = await setVoteAction(body)
+    return NextResponse.json(result, {
+      status: result.ok ? 200 : voteErrorHttpStatus(result.code),
     })
-  } catch (error: any) {
-    // Handle specific error types
-    if (error.message.includes('Unauthenticated')) {
-      return NextResponse.json(
-        { error: 'Authentication required. Please sign in.' },
-        { status: 401 }
-      )
-    }
-
-    if (error.message.includes('suspended')) {
-      return NextResponse.json(
-        { error: 'Your account is suspended. Please contact support.' },
-        { status: 403 }
-      )
-    }
-
-    if (error.message.includes('rate limit')) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 429 }
-      )
-    }
-
-    if (error.message.includes('Brand owners cannot vote')) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 403 }
-      )
-    }
-
-    if (error.message.includes('Cannot vote on unpublished')) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 400 }
-      )
-    }
-
-    // Generic error
+  } catch {
     return NextResponse.json(
-      { error: 'Failed to cast vote. Please try again.' },
-      { status: 500 }
+      voteError('RETRYABLE', 'We could not save your rating right now. Please try again.', requestId),
+      { status: 503 }
     )
   }
 }

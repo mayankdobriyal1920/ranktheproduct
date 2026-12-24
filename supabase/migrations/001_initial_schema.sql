@@ -268,7 +268,7 @@ CREATE INDEX idx_favourites_user_product ON public.favourites (user_id, product_
 -- GiST index for range exclusion on bookings
 -- We create a custom expression index for overlapping date ranges
 -- The exclusion constraint will be added after we verify the approach works
-CREATE INDEX idx_bookings_date_range ON public.bookings (brand_id, product_id, tsrange(start_time, end_time, '[]'));
+CREATE INDEX idx_bookings_date_range ON public.bookings (brand_id, product_id, tstzrange(start_time, end_time, '[]'));
 
 -- Index on campaign_counts
 CREATE INDEX idx_campaign_counts_booking ON public.campaign_counts (booking_id);
@@ -289,8 +289,8 @@ CREATE INDEX idx_submissions_applicant ON public.submissions (applicant_id);
 CREATE INDEX idx_drafts_owner ON public.drafts (owner_id);
 
 -- Grant permissions
-GRANT ALL ON ALL TABLES IN PUBLIC TO authenticated;
-GRANT USAGE ON SCHEMA PUBLIC TO public;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE ON SCHEMA public TO public;
 
 -- Set default row-level security policies (will be refined per task)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;

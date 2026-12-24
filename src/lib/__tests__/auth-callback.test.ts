@@ -78,9 +78,9 @@ describe('Auth Callback Helpers', () => {
       const parts = token.split('-')
 
       expect(parts.length).toBe(3)
-      expect(isNaN(parseInt(parts[0], 10))).toBe(false) // timestamp is valid number
-      expect(parts[1].length).toBeGreaterThan(0) // random component
-      expect(parts[2]).toBe('individual') // role is preserved
+      expect(isNaN(parseInt(parts[0]!, 10))).toBe(false) // timestamp is valid number
+      expect(parts[1]!.length).toBeGreaterThan(0) // random component
+      expect(parts[2]!).toBe('individual') // role is preserved
     })
 
     it('token has 15-minute TTL', () => {
@@ -104,9 +104,9 @@ describe('Auth Callback Helpers', () => {
       const parts = token.split('-')
 
       const result = {
-        timestamp: parseInt(parts[0], 10),
-        role: parts[2],
-        random: parts[1],
+        timestamp: parseInt(parts[0]!, 10),
+        role: parts[2]!,
+        random: parts[1]!,
       }
 
       expect(result.timestamp).toBeDefined()
@@ -139,7 +139,7 @@ describe('Auth Callback Helpers', () => {
       const oldToken = `${now - (20 * 60 * 1000)}-abc-individual`
 
       const parts = oldToken.split('-')
-      const tokenAge = now - parseInt(parts[0], 10)
+      const tokenAge = now - parseInt(parts[0]!, 10)
 
       // Should be expired (over 15 min TTL)
       expect(tokenAge > 15 * 60 * 1000).toBe(true)

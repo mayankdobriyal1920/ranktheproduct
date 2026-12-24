@@ -14,213 +14,100 @@ import {
   requireOperator,
   requireUser,
 } from './auth-helpers'
+import {
+  validateRemoveVoteInput,
+  validateSetVoteInput,
+} from '@/lib/domain/votes'
 
 /**
- * Rate limiting state for rolling counters.
- * In production, this would use Redis or a database-backed store.
- * For now, we use in-memory with TTL for demonstration.
+ * Vote RPCs are backed by migration 003_vote_functions.sql:
+ * set_vote(product, score, tried), remove_vote(product), my_votes().
+ * Rolling limits (20/min, 150/day), atomic upsert, idempotent removal,
+ * abuse audit and authoritative refresh are enforced transactionally in SQL.
  */
 
-interface RateLimiter {
-  minuteCounts: Map<string, { count: number; timestamp: number }>
-  dayCounts: Map<string, { count: number; timestamp: number }>
+/**
+ * RPC: Save or update the caller's vote on a product.
+ * Throws a descriptive Error for non-ok results (callers that need stable
+ * codes and retry metadata should use setVoteAction instead).
+ */
+export async function rpcSetVote(
+  productId: string,
+  score: number,
+  tried = true
+): Promise<Record<string, unknown>> {
+  const validation = validateSetVoteInput({ productId, score, tried })
+  if (!validation.ok) {
+    throw new Error(`${validation.code}: ${validation.message}`)
+  }
+
+  const { value } = validation
+  const { supabase } = await requireUser()
+  const { data, error } = await supabase
+    .rpc('set_vote', { p_product: value.productId, p_score: value.score, p_tried: value.tried } as never)
+
+  if (error) {
+    throw new Error(`Failed to cast vote: ${error.message}`)
+  }
+
+  const result = data as unknown as Record<string, unknown> | null
+  if (!result || result.ok === false) {
+    const message = typeof result?.message === 'string' ? result.message : 'Unable to save your rating.'
+    throw new Error(`${String(result?.code ?? 'RETRYABLE')}: ${message}`)
+  }
+
+  return result
 }
 
 /**
- * Rate limiter for action counters.
- * 20 votes per rolling minute, 150 votes per rolling day.
+ * RPC: Remove the caller's vote idempotently.
  */
-const rateLimiter: RateLimiter = {
-  minuteCounts: new Map(),
-  dayCounts: new Map(),
+export async function rpcRemoveVote(productId: string): Promise<Record<string, unknown>> {
+  const validation = validateRemoveVoteInput({ productId })
+  if (!validation.ok) {
+    throw new Error(`${validation.code}: ${validation.message}`)
+  }
+
+  const { supabase } = await requireUser()
+  const { data, error } = await supabase
+    .rpc('remove_vote', { p_product: validation.productId } as never)
+
+  if (error) {
+    throw new Error(`Failed to remove vote: ${error.message}`)
+  }
+
+  const result = data as unknown as Record<string, unknown> | null
+  if (!result || result.ok === false) {
+    const message = typeof result?.message === 'string' ? result.message : 'Unable to remove your rating.'
+    throw new Error(`${String(result?.code ?? 'RETRYABLE')}: ${message}`)
+  }
+
+  return result
 }
 
 /**
- * Check if a user is within vote rate limits.
- * 
- * @param userId - The user's ID
- * @returns {boolean} true if within limits, throws if exceeded
- * @throws {Error} If vote limits exceeded
+ * RPC: Get the caller's vote on a product via private my_votes() history.
+ * Returns the score or null when the caller has no vote.
  */
-function checkVoteRateLimit(userId: string): { withinLimit: boolean; message: string } {
-  const now = Date.now()
-  const minuteKey = `min:${userId}`
-  const dayKey = `day:${userId}`
+export async function rpcGetMyVote(productId: string): Promise<number | null> {
+  const validation = validateRemoveVoteInput({ productId })
+  if (!validation.ok) return null
 
-  // Get or initialize minute counter
-  let minuteData = rateLimiter.minuteCounts.get(minuteKey)
-  if (!minuteData || now - minuteData.timestamp > 60000) {
-    minuteData = { count: 0, timestamp: now }
-    rateLimiter.minuteCounts.set(minuteKey, minuteData)
+  const { supabase } = await requireUser()
+  const { data, error } = await supabase.rpc('my_votes' as never)
+
+  if (error) {
+    throw new Error(`Failed to fetch vote: ${error.message}`)
   }
 
-  // Get or initialize day counter
-  let dayData = rateLimiter.dayCounts.get(dayKey)
-  if (!dayData || now - dayData.timestamp > 86400000) {
-    dayData = { count: 0, timestamp: now }
-    rateLimiter.dayCounts.set(dayKey, dayData)
-  }
+  const payload = data as unknown as {
+    ok?: boolean
+    votes?: Array<{ product_id: string; score: number }>
+  } | null
+  if (!payload || payload.ok === false || !Array.isArray(payload.votes)) return null
 
-  // Check minute limit (20 votes per minute)
-  minuteData.count += 1
-  if (minuteData.count > 20) {
-    // Reset after the window passes
-    const timeUntilReset = 60000 - (now - minuteData.timestamp)
-    return {
-      withinLimit: false,
-      message: `Vote rate limit exceeded. Maximum 20 votes per rolling minute. Try again in ${Math.ceil(timeUntilReset / 1000)} seconds.`,
-    }
-  }
-
-  // Check day limit (150 votes per day)
-  dayData.count += 1
-  if (dayData.count > 150) {
-    const timeUntilReset = 86400000 - (now - dayData.timestamp)
-    return {
-      withinLimit: false,
-      message: `Daily vote limit exceeded. Maximum 150 votes per rolling day. Try again in ${Math.ceil(timeUntilReset / 3600000)} hours.`,
-    }
-  }
-
-  return { withinLimit: true, message: 'OK' }
-}
-
-/**
- * RPC: Cast a vote on a product.
- * 
- * @param productId - The product ID to vote on
- * @param score - The vote score (1-10)
- * @returns The vote result and new stats
- * @throws {Error} If user is not authenticated, product not found, or limits exceeded
- */
-export async function rpcSetVote(productId: string, score: number) {
-  // Validate inputs
-  if (!productId || typeof score !== 'number' || score < 1 || score > 10) {
-    throw new Error('Invalid vote: productId required and score must be 1-10')
-  }
-
-  // Get current user
-  const { user: profile, supabase } = await requireUser()
-
-  // Check rate limits
-  const rateCheck = checkVoteRateLimit(profile.id)
-  if (!rateCheck.withinLimit) {
-    throw new Error(rateCheck.message)
-  }
-
-  // Verify product exists and is approved
-  const { data: product, error: productError } = await supabase
-    .from('products')
-    .select('*, brands(owner_id)')
-    .eq('id', productId)
-    .single()
-
-  if (productError || !product) {
-    throw new Error('Product not found')
-  }
-
-  if (product.status !== 'approved') {
-    throw new Error('Cannot vote on unpublished product')
-  }
-
-  // Check that voter is not the brand owner
-  if (product.brands.owner_id === profile.id) {
-    throw new Error('Brand owners cannot vote on their own products')
-  }
-
-  // Insert or update vote (upsert - idempotent)
-  const { data: vote, error: voteError } = await supabase
-    .from('votes')
-    .upsert(
-      {
-        user_id: profile.id,
-        product_id: productId,
-        score,
-      },
-      {
-        onConflict: 'user_id,product_id',
-        ignoreDuplicates: false,
-      }
-    )
-    .select()
-    .single()
-
-  if (voteError) {
-    throw new Error(`Failed to cast vote: ${voteError.message}`)
-  }
-
-  // Action logged via trigger
-
-  return {
-    vote,
-    product,
-    rateLimit: 'within limits',
-  }
-}
-
-/**
- * RPC: Remove an existing vote on a product.
- * 
- * @param productId - The product ID to remove vote from
- * @returns The removed vote and updated stats
- * @throws {Error} If user is not authenticated or vote not found
- */
-export async function rpcRemoveVote(productId: string) {
-  // Get current user
-  const { user: profile, supabase } = await requireUser()
-
-  // Check if vote exists
-  const { data: existingVote, error: voteError } = await supabase
-    .from('votes')
-    .select('*')
-    .eq('user_id', profile.id)
-    .eq('product_id', productId)
-    .single()
-
-  if (voteError || !existingVote) {
-    throw new Error('No vote found for this product')
-  }
-
-  // Delete the vote
-  const { error: deleteError } = await supabase
-    .from('votes')
-    .delete()
-    .eq('user_id', profile.id)
-    .eq('product_id', productId)
-
-  if (deleteError) {
-    throw new Error(`Failed to remove vote: ${deleteError.message}`)
-  }
-
-  // Action logged via trigger
-
-  return {
-    vote: existingVote,
-    rateLimit: 'within limits',
-  }
-}
-
-/**
- * RPC: Get user's vote on a product (or null if no vote).
- * 
- * @param productId - The product ID to check vote for
- * @returns The user's vote or null
- */
-export async function rpcGetMyVote(productId: string) {
-  const { user: profile, supabase } = await requireUser()
-
-  const { data: vote, error: voteError } = await supabase
-    .from('votes')
-    .select('score')
-    .eq('user_id', profile.id)
-    .eq('product_id', productId)
-    .single()
-
-  if (voteError && voteError.code !== 'PGRST116') { // PGRST116 = no rows returned
-    throw new Error(`Failed to fetch vote: ${voteError.message}`)
-  }
-
-  return vote?.score ?? null
+  const match = payload.votes.find((vote) => vote.product_id === validation.productId)
+  return match ? Number(match.score) : null
 }
 
 /**
