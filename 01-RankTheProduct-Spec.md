@@ -1,12 +1,20 @@
 # RankTheProduct | Next.js launch specification
 
-Version 2.0 · 23 December 2026 · Companion to [02-RankTheProduct-Tasks.md](02-RankTheProduct-Tasks.md)
+Version 3.0 · 23 December 2026 · Companion to [02-RankTheProduct-Tasks.md](02-RankTheProduct-Tasks.md)
 
 **Product goal.** Visitors can compare packaged foods at a glance. Anyone can browse. Individuals sign in with Google to rate foods they have tried. Verified brands list products for free and can buy a labelled placement. Sponsorship never affects organic rank, score or search results.
 
 **How to use this document.** Use sections 1–5 for business decisions, sections 6–8 for implementation and release requirements, and section 10 to locate the requirement behind each task. Follow the task file for execution order, commands and acceptance tests. Use [RankTheProduct.html](RankTheProduct.html) for the ten visual designs. Rebuild them as connected Next.js pages. Keep the reference files outside the public directory. The prototype’s sample scores, account switcher and simulated payments are development references only.
 
 This is a specification. Implementation, provider configuration and release verification remain separate work.
+
+### One task per approval
+
+[AGENTS.md](AGENTS.md) governs execution and session recovery. Follow T01–T32 in order. Implement only the authorized task. When credentials are needed, check existing settings without printing values. Ask for the missing names, minimum permissions and secure setup for this task only. Never ask for secrets in chat. If blocked, finish independent work within this task and wait.
+
+Test every applicable acceptance criterion and prior affected functionality. Fix failures and retest. Record real evidence in `docs/implementation-status.md`. After all required checks pass, mark only the current task [x] and VERIFIED. Review the staged diff, commit the task and its documentation together, push to the approved branch and verify the remote contains the commit. Report its SHA, test results, progress and manual checks. A failed push blocks handoff even when the local checkbox is marked. Preserve the commit and retry delivery.
+
+**Ask before the next task and stop.** Only a clear reply authorizing the next task allows progress. Questions, corrections and credentials do not authorize advancement. After T32 give the final report and stop. Production actions require separate authorization, including pushes that trigger production deployment.
 
 ## 1. Smallest viable business
 
@@ -43,7 +51,7 @@ One Google identity has one account type. Require a single role choice on first 
 | 03 Product detail | `/p/[id]`, `/b/[id]` | T07, T09 | Product image, score, distribution, rank, brand and related products |
 | 04 Voting | `/p/[id]/vote` | T11–T12 | Create, change or remove a single personal vote |
 | 05 Individual dashboard | `/me`, `/me/favourites`, `/me/discover`, `/account` | T12, T17–T18 | Personal history, favourites, discovery, support and deletion |
-| 06 Brand registration | `/brand/register`, `/brand/application` | T13–T15 | New brand or claim, proof, decision and resubmission |
+| 06 Brand registration | `/brand/register`, `/brand/application` | T13–T16 | New brand or claim, proof, decision and resubmission |
 | 07 Brand dashboard | `/brand`, `/brand/products`, `/brand/analytics`, `/brand/promotions`, `/brand/payments`, `/brand/settings` | T16, T18, T20–T24 | Owner metrics, products, reports, bookings and profile updates |
 | 08 Add product | `/brand/products/new`, `/brand/products/[id]/edit` | T15–T16 | Draft, upload, preview, duplicate checks and submission |
 | 09 Promotion and payment | `/brand/promotions/new`, `/brand/promotions/[id]` | T19–T24 | Inventory, hold, hosted payment, confirmation, campaign and refund |
@@ -147,7 +155,7 @@ Count a view after at least half the card is visible continuously for one second
 | Application | Next.js App Router, React, strict TypeScript, CSS Modules and shared global design tokens. Use npm and a committed lockfile. Pin compatible stable versions and a supported Node.js LTS. |
 | Rendering | Server Components produce the first catalogue HTML and load protected data. Client Components handle interactive forms, charts, image previews, scrolling and browser visibility. Use next/link, next/navigation and next/image with approved sources and explicit dimensions. |
 | Server | Use Server Actions for authenticated form changes and Node.js Route Handlers for HTTP endpoints. Share authorization and validation helpers. Server Components call the data layer directly. |
-| Persistence | Local Supabase for development and isolated Supabase projects per deployed environment. Use PostgreSQL transactions, Google Auth and Storage. All ranking, permission and booking decisions are authoritative in the database. |
+| Persistence | Local Supabase for development and isolated Supabase projects per deployed environment. Use PostgreSQL transactions, RLS and Google Auth. Store media metadata in Postgres and all uploaded objects in Cloudflare R2. All ranking, permission and booking decisions are authoritative in the database. |
 | Hosting | Deploy a Node.js service with `npm ci`, `npm run build` and `npm run start` on the assigned PORT. A free Render instance is an optional preview. Use an approved production Node host or commercial Vercel plan for launch. Exclude static export and Vercel Hobby for this commercial service. |
 | Payments | Manual Razorpay dashboard links for the approved pilot. Separate operator verification from buyer navigation. |
 | Quality | ESLint CLI, strict type checks, Vitest, SQL tests, Playwright, axe, visual comparisons and continuous integration. |
@@ -163,6 +171,7 @@ Count a view after at least half the card is visible continuously for one second
 | `src/app/api/` | Search pagination, media, campaign events, protected exports, fresh sponsor lookup and health checks |
 | `src/components/` | Reusable cards, score display, category controls, dialogs, form fields, tables, charts and status badges |
 | `src/lib/supabase/` | Browser client, per-request server client and narrowly isolated privileged operations |
+| `src/lib/server/r2/` | Server-only R2 client, private previews, publishing, deletion and retry handling |
 | `src/lib/server/` | Server-only data access, identity and ownership checks, validated mutations and audit helpers |
 | `src/lib/domain/` | Shared schemas, formatting, status labels and pure functions. SQL owns authoritative ranking and booking decisions. |
 | `supabase/migrations/`, `supabase/tests/` | Versioned SQL, constraints, permissions and database tests |
@@ -173,6 +182,17 @@ Count a view after at least half the card is visible continuously for one second
 Create a new Supabase SSR client for each request. Use `@supabase/ssr` and the pinned framework’s cookie refresh mechanism. Verify identity with `getClaims()` or `getUser()` and check current account status and ownership at each protected read or write. Cookie refresh alone grants no permissions. Keep role and onboarding decisions server-side. Consume the OAuth code and validated internal return intent once. Discard expired or external destinations.
 
 Start with fresh reads. Prevent shared caching of session responses, auth redirects, dashboards, personal filters, sponsor data and exports. Send only necessary serializable fields to Client Components. Public caching requires measured need, explicit invalidation and account-isolation tests. Approved changes must be visible without a new build. Browser storage may retain disposable preferences and anonymous event deduplication keys. It cannot establish permissions, prices or payment state.
+
+### Cloudflare R2 image lifecycle
+
+Cloudflare R2 is the sole upload store for product packs and brand logos. Use the AWS SDK for JavaScript v3 (`@aws-sdk/client-s3`) on the server, with the configured R2 endpoint and region `auto`. Use independent credentials and bucket pairs for development, staging and production. Example names are `ranktheproduct-private-dev` and `ranktheproduct-public-dev`. Confirm actual resources before use. No permanent local upload directory.
+
+1. **Authorize.** Authenticate POST `/api/media` and verify ownership of the application, draft or approved brand. Generate the key on the server. Never accept client-supplied storage targets. No anonymous writes. Keep private objects inaccessible through public domains.
+2. **Process.** Enforce the section 7 limits on the request stream and decoded image. Use Sharp in the Node.js runtime. Reject invalid, animated and unsupported input. Re-encode only a bounded, metadata-free WebP. Use an unpredictable versioned key for each upload.
+3. **Stage.** Persist the private object and its ownership record. Expose an opaque media ID. Recheck permission for every preview. Use an authenticated no-store response or a short-lived signed GET. Never log signed links or send pending images through public image optimization.
+4. **Approve and publish.** Record the operator decision against the exact revision before copying its derivative to a new public key. Verify the object and checksum, then switch the active database reference transactionally. Serve only approved images through the public custom domain. Keep the previous approved image available until the replacement succeeds.
+5. **Recover.** Track publication and deletion attempts durably. Retry failed operations idempotently. If a database write fails after an object write, reconcile the unreferenced object. If copying fails, keep the draft pending publication. Never let a stale worker publish a superseded revision. Clean rejected files within seven days and remove abandoned files after checking active references. Invalidate affected public caches when removing an image.
+6. **Verify.** Exercise upload, replacement, rejection, deletion, unauthorized access, private preview expiry and partial failures with isolated data. Use real nonproduction R2 for provider verification. Restore both buckets independently of the database under section 8.
 
 ### Database contract
 
@@ -188,7 +208,7 @@ Use UUID primary keys, UTC timestamps, foreign keys, check constraints and migra
 | product_packs | Product, pack size and optional GTIN as text. Unique nonempty GTIN. Each pack references the same product used for voting. |
 | drafts | Owner, brand, optional product, proposed fields, private file references and last save time. Exclude from all public queries. |
 | favourites | Individual and product as a unique pair, creation time. Only the individual can read or change this list. |
-| media | Uploader, submission or draft, private path, approved derivative path, processing state and cleanup deadline. |
+| media | Uploader, target, environment, private and approved R2 object keys, MIME type, dimensions, bytes, checksum, version, publication state, retry count and cleanup deadline. Never persist signed URLs. |
 | votes | user, product, score, created and updated times. Primary key user plus product. Index product and created time. |
 | bookings | brand, product, start, end, price in paise, INR, status, hold deadline, paused flag, payment link, unique reference, provider IDs and verification fields. Partial exclusion constraint over reserved time ranges. |
 | payments and refunds | Booking, immutable provider identifiers, currency, amount, status, capture or completion time, recorded fees, operator and verification time. Refund references the payment. Prevent over-refunding. |
@@ -231,11 +251,15 @@ Return only fields permitted to the caller. Errors use stable codes for login re
 | `APP_ORIGIN` | Server-only trusted origin for callbacks and canonical links. Validate exact scheme and host. |
 | `SUPABASE_SECRET_KEY` | Server only, only where a privileged operation cannot use the user session. Never prefix with NEXT_PUBLIC. |
 | Google client ID and secret | Supabase Google provider settings. Only allow the intended OAuth callback origins. |
-| Database migration credentials | Restricted environment-specific deployment secret store. No frontend access. |
+| `R2_ACCOUNT_ID`, `R2_ENDPOINT` | Server-only account and S3-compatible endpoint for this environment. |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Server-only credentials limited to necessary object operations on the assigned R2 buckets. No account administration. |
+| `R2_PRIVATE_BUCKET`, `R2_PUBLIC_BUCKET` | Distinct pending and approved buckets per environment. Never reuse production buckets for tests. |
+| `R2_PUBLIC_BASE_URL` | Configured HTTPS custom domain for approved images. Allowlist its host and path in next/image. |
+| `DATABASE_URL` for database migrations | Restricted environment-specific deployment secret store. No frontend access. |
 | Payment link hosts, seller details, support contacts | Validated operator configuration. Store sales, display and voting switches in the database. Default sales and display off. |
 | Payment API keys | None for the manual Payment Links pilot. Do not request card data or put checkout links in logs. |
 
-Validate configuration at startup. Keep a placeholder-only environment example. Ignore local secrets and isolate privileged credentials in server-only modules. Check the origin of state-changing HTTP requests and validate all input independently of the UI. Exclude credentials, customer data and payment links from logs, screenshots, traces and analytics.
+Validate configuration needed for the active features at startup. Keep future integrations disabled until configured. Keep a placeholder-only environment example. Ignore local secrets and isolate privileged credentials in server-only modules. Check the origin of state-changing HTTP requests and validate all input independently of the UI. Exclude credentials, customer data and payment links from logs, screenshots, traces and analytics.
 
 - Enable only Google in Supabase. Disable email/password, magic link, phone, anonymous access and other providers. Register the Supabase provider callback at Google and exact app callback URLs in Supabase. Allow only local, staging and production destinations. Do not use open return URLs.
 - Derive the actor from the validated session. Reject inactive users. For privileged SQL functions pin an empty search path, qualify objects, revoke default execute, grant specific roles and check authorization internally. Lock affected records during competing decisions. Never trust client role, owner, price or status.
@@ -268,7 +292,7 @@ Verify the production build with `npm run start`. Playwright manages a separate 
 
 ### Release gates
 
-Record each task’s revision, environment, commands, observed results and redacted evidence in `docs/implementation-status.md`. Mark PASS, FAIL, BLOCKED or UNRUN. A missing provider login or approval remains visible. Obtain authorization before external invitations, publication, production changes, purchases or real financial transactions.
+Record each task’s environment, commands, observed results and redacted evidence in `docs/implementation-status.md`. Use the task statuses in AGENTS.md. Mark individual checks PASS, FAIL, BLOCKED, UNRUN or N/A with reasons. A missing provider login or approval remains visible. Obtain authorization before external invitations, publication, production changes, purchases or real financial transactions.
 
 **Before public launch.** Seed 50 accurate products across five categories with rights-cleared assets or placeholders. Do not seed votes. Prepare invitations for 30 testers to rate only products they have tried. Show provisional entries honestly. Test shareable deep links, Google sign-in on real devices, suspended accounts and direct unauthorized API calls. Check search and list response p95 under 500 ms in a representative pilot region using 1,000 products and 50,000 synthetic votes in test only. Target mobile LCP under 2.5 seconds on a documented test profile.
 
@@ -276,7 +300,7 @@ Record each task’s revision, environment, commands, observed results and redac
 
 **Operations.** Review pending payments twice daily and near hold expiry. Check availability, errors, failed sign-ins, moderation and provider quotas daily. Investigate sustained 5xx rates above 2% for 10 minutes. At 70% of a plan allowance forecast the next upgrade. Monitor free project pausing. Before accepting money use a plan and backup process meeting recovery targets. Free tiers carry no assumed SLA.
 
-**Recovery.** Back up database and storage separately to encrypted off-site storage daily. Keep a 14-day rolling set. Test restoration into isolation before launch and monthly, including identity mapping, votes, images and payment reconciliation. Target at most 24 hours of data loss and four hours to restore. Freeze sales and voting on suspected corruption, restore, reconcile provider payments, verify rankings and reopen deliberately. Roll back frontend to last good build and use tested forward database fixes. Never reset live data.
+**Recovery.** Back up PostgreSQL and both Cloudflare R2 buckets separately to encrypted off-site storage daily. Keep a 14-day rolling set. Test restoration into isolation before launch and monthly, including identity mapping, votes, R2 object manifests, checksums, private access restrictions, published links, pending deletions and payment reconciliation. Restore only into isolated buckets and verify every referenced object. Target at most 24 hours of data loss and four hours to restore. Freeze sales and voting on suspected corruption, restore, reconcile provider payments, verify rankings and reopen deliberately. Roll back frontend to last good build and use tested forward database fixes. Never reset live data.
 
 **Weekly measures.** Count approved products, products with at least five votes, distinct voters, repeat voters across weeks using privacy-preserving aggregates, promotion requests, completed bookings, paid rebookings and net receipts after fees and refunds. Interview brands about buyer interest. Keep search, rating and payment failures separate from low demand.
 
@@ -288,6 +312,7 @@ Recheck provider terms, supported versions, capacity, merchant eligibility and c
 
 - Next.js [installation](https://nextjs.org/docs/app/getting-started/installation), [authentication](https://nextjs.org/docs/app/guides/authentication) and [deployment](https://nextjs.org/docs/app/getting-started/deploying)
 - Supabase [Next.js server authentication](https://supabase.com/docs/guides/auth/server-side/nextjs), [Google provider](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security) and [backup options](https://supabase.com/docs/guides/platform/backups)
+- Cloudflare R2 [AWS SDK v3 integration](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/), [public bucket domains](https://developers.cloudflare.com/r2/buckets/public-buckets/) and [temporary signed access](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 - Render [Next.js deployment](https://render.com/docs/deploy-nextjs-app) and [free service limitations](https://render.com/docs/free), plus [Vercel plans](https://vercel.com/pricing)
 - Razorpay [Payment Links](https://razorpay.com/docs/payments/payment-links/)
 
@@ -301,17 +326,17 @@ Use the matching task ID in the checklist for its implementation prompt and acce
 | T02 · Quality checks | 6, 8 | Continuous integration and reproducible checks |
 | T03 · Database foundation | 6 | Migrations, constraints and generated types |
 | T04 · Permission boundaries | 2, 6, 7 | Per-request authorization, RLS and audit |
-| T05 · Google configuration | 3, 7 | Google provider configuration, verified with T10 |
+| T05 · Google configuration | 3, 7 | Provider configuration and redirect checks |
 | T06 · Ranking query | 4 | Eligible votes and global ordering |
 | T07 · Catalogue read functions | 3, 6 | Safe queries and stable pagination |
 | T08 · Public list and navigation | 3 | Guest rankings, search and navigation |
 | T09 · Detail pages | 3, 7 | Public product and brand details and metadata |
-| T10 · Account onboarding | 2, 3, 6 | Callback, onboarding and session handling |
+| T10 · Account onboarding | 2, 3, 6 | Real Google callback, onboarding and session handling |
 | T11 · Vote functions | 4, 6 | Transactional vote writes and limits |
 | T12 · Rating interaction | 3, 4 | Rating panel, favourites and personal dashboard |
 | T13 · Brand application | 2, 3 | Brand application, proof and conflict handling |
 | T14 · Operator claim review | 3, 6 | Operator overview, claim review and catalogue seeding |
-| T15 · Safe media | 6, 7 | Media validation and approved assets |
+| T15 · Cloudflare R2 image uploads | 6, 7 | Media validation and approved assets |
 | T16 · Product lifecycle | 3, 6 | Owner dashboard, drafts and publication |
 | T17 · Trust and support | 3, 4 | Support, burst flags and moderation |
 | T18 · Privacy and deletion | 7, 8 | Deletion, retention and restoration |

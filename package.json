@@ -10,6 +10,8 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:catalogue": "bash scripts/test-catalogue.sh",
+    "test:catalogue:sql": "node scripts/catalogue-fixture.mjs",
     "test:db": "supabase migration exec init.sql --db-url postgresql://postpostgres:postgres@localhost:54322/postgres",
     "test:db:t11": "bash tests/db/run-t11-db-tests.sh",
     "test:db:t12": "bash tests/db/run-t12-db-tests.sh",
@@ -41,6 +43,7 @@
     "sharp": "^0.35.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@playwright/test": "^1.48.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/dom": "^10.4.2",

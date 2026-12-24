@@ -1,3 +1,17 @@
+# Corrective review · 24 December 2026
+
+This entry supersedes earlier completion claims below. The baseline is public main at `3c0da4f`. See the [T01–T16 audit and acceptance gates](../02-RankTheProduct-Tasks.md) and [reproduction and deployment instructions](catalogue-audit.md). Existing implementation remains in place unless a repair or safety measure is documented. All sixteen tasks require additional acceptance evidence. T17 has not started.
+
+## Corrective branch checks
+
+- Node 24, local Linux, clean dependency installation with npm ci. Build completed with 24 generated pages. Added explicit return types and removed misleading global mocks. Strict npm run lint and npm run typecheck passed. No lint threshold change.
+- npm test passed 85 tests across nine files. The catalogue tests now validate query inputs, including an unpublished status. The suite still contains older tests that simulate external behaviour. Treat these as limited unit evidence.
+- npm run test:catalogue:sql passed. Forward migrations 001–007 ran in isolated PostgreSQL with a simulated Auth schema. The anonymous catalogue RPC returned 41 unique fixture products across three pages. No hosted records changed.
+- Chromium against the Next.js production build with isolated transport passed at 360, 390, 820 and 1360 px. Checked 20 first-page rows without JavaScript, pagination to 41, sign-in visibility, category selection, search, empty state, simulated failure, Retry visibility and recovery via a new search. Desktop also verified the product vote count, keyboard navigation to a brand with 41 products, invalid offset rejection and closed upload endpoint. Screenshots are in catalogue-evidence/{360,390,820,1360}.png in the review ZIP. Recreate with npm run test:catalogue. The initial pointer check before navigation settled timed out. A separate desktop mouse check passed after the product URL settled. Recheck rapid navigation on real devices.
+- No GitHub write credential in this workspace. Remote push, CI, Vercel preview, Google login, hosted Supabase permissions, private R2, authenticated E2E tests and production acceptance are outstanding. Upload POST is intentionally closed with HTTP 503 pending T15. Do not mark tasks complete based on these local results.
+
+## Earlier agent report retained for history
+
 # T16 · Product Lifecycle Implementation
 
 **Date:** Thu Dec 24 2026  
