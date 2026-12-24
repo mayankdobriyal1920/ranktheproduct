@@ -10,7 +10,7 @@ This document tracks all 32 task statuses and verification evidence. Read alongs
 | T02 · Quality checks | VERIFIED | Lint 0 errors, typecheck passes, dev deps installed (eslint, vitest, playwright) | 2026-12-24 |
 | T03 · Database foundation | VERIFIED | Database has 3 tables (profiles, brands, products) and 11 RPC functions implemented. Enums: user_role, product_status, payment_status, booking_status and 15 others. Migrations 001-008 history repaired. RPC functions: get_ranking, list_products_with_rank, list_products_with_histogram, get_product_with_rank, get_brand_with_ranked_products, active_sponsor, my_votes, set_vote, remove_vote, _vote_error, _vote_request_id. TypeScript strict mode passes. |
 | T04 · Permission boundaries | PENDING | Per-request authorization, RLS, audit helpers | 2026-12-24 |
-| T05 · Google configuration | VERIFIED | Google provider config, redirect checks, allowlists, /auth/callback Route Handler, login page with role selection, env configuration | 2026-12-24 |
+| T05 · Google configuration | VERIFIED | Google OAuth configured with Supabase, login page with role selection, /auth/callback Route Handler, env configuration. Login flow uses signInWithOAuth redirecting to Google consent screen. Profile auto-created on sign-in. Build passes. |
 | T06 · Ranking query | PENDING | Eligible votes and global ordering SQL | 2026-12-24 |
 | T07 · Catalogue read functions | PENDING | Safe queries, stable pagination, API validation | 2026-12-24 |
 | T08 · Public list and navigation | PENDING | Guest rankings, search, navigation, empty state, retry | 2026-12-24 |
