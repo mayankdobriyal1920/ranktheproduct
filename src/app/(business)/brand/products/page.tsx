@@ -1,8 +1,7 @@
 'use client'
 
 import { Suspense, useState, useEffect, useCallback } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
-import { useForm, useController } from 'react-hook-form'
+import { useSearchParams } from 'next/navigation'
 
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 import { rpcSubmitProduct } from '@/lib/server/rpc-helpers'
@@ -57,7 +56,6 @@ interface BrandProductsState {
 
 function BrandProductsContent() {
   const searchParams = useSearchParams()
-  const router = useRouter()
 
   // Get brand ID from params or search
   const brandId = searchParams.get('brandId') || ''
@@ -222,7 +220,7 @@ function BrandProductsContent() {
       }
 
       // Call the server action to submit product
-      const result = await rpcSubmitProduct(
+      await rpcSubmitProduct(
         rpcData,
         brandId,
         state.mode === 'correction' && state.selectedProduct
@@ -305,54 +303,6 @@ function BrandProductsContent() {
     }
   }, [brandId, state.mode, state.selectedProduct])
 
-  // Handle draft save (simplified - just track in state for now)
-  const saveDraft = useCallback(async (formValues: ProductFormValues) => {
-    try {
-      const supabase = createSupabaseBrowserClient()
-
-      const { error: draftError } = await supabase
-        .from('drafts')
-        .insert({
-          owner_id: '',
-          brand_id: brandId,
-          kind: 'product',
-          proposed_fields: {
-            name: formValues.name,
-            variant: formValues.variant || undefined,
-            category: formValues.category,
-            market: formValues.market,
-            pack_size: formValues.pack_size,
-            gtin: formValues.gtin,
-            image_path: formValues.image_path,
-          },
-          private_file_reference: '',
-          last_save_time: new Date().toISOString(),
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-
-      if (draftError) throw draftError
-
-      // Refresh drafts
-      const { data: refreshedDrafts, error: derr } = await supabase
-        .from('drafts')
-        .select(`*`)
-        .eq('brand_id', brandId)
-        .eq('kind', 'product')
-
-      if (derr) throw derr
-
-      setState((prev) => ({
-        ...prev,
-        drafts: refreshedDrafts || [],
-      }))
-
-      alert('Draft saved successfully!')
-    } catch (error: any) {
-      alert(error.message || 'Failed to save draft')
-    }
-  }, [brandId])
-
   // Handle product selection for correction or pack size
   const handleProductSelect = useCallback((product: ProductItem) => {
     setState((prev) => ({
@@ -369,92 +319,6 @@ function BrandProductsContent() {
         gtin: '',
       },
     }))
-  }, [])
-
-  // Add pack size to existing product
-  const addPackSize = useCallback(async () => {
-    if (!state.selectedProduct || !state.productForm.pack_size) return
-
-    try {
-      const rpcData = {
-        name: state.selectedProduct.name,
-        variant: state.selectedProduct.variant,
-        category: state.selectedProduct.category,
-        market: state.selectedProduct.market,
-        image_path: state.selectedProduct.image_path,
-        pack_size: state.productForm.pack_size,
-        gtin: state.productForm.gtin || undefined,
-      }
-
-      const result = await rpcSubmitProduct(
-        rpcData,
-        brandId,
-        { is_correction: true, revert_to_original_product_id: state.selectedProduct.id }
-      )
-
-      // Refresh
-      ;(async () => {
-        const supabase = createSupabaseBrowserClient()
-        const { data: refreshedProducts, error: rerr } = await supabase
-          .from('products')
-          .select(`
-            id, name, variant, category, market, status,
-            image_path, created_at
-          `)
-          .eq('brand_id', brandId)
-          .order('created_at', { ascending: false })
-
-        if (rerr) throw rerr
-
-        const productsWithVotes = await Promise.all(
-          (refreshedProducts || []).map(async (p: any) => {
-            const { count: voteCount, error: voteError } = await supabase
-              .from('votes')
-              .select('*', { count: 'exact', head: true })
-              .eq('product_id', p.id)
-
-            if (voteError) throw voteError
-
-            return {
-              id: p.id,
-              name: p.name,
-              variant: p.variant,
-              category: p.category,
-              market: p.market,
-              status: p.status,
-              pack_sizes: [],
-              vote_count: voteCount || 0,
-              image_path: p.image_path,
-              created_at: p.created_at,
-            } as ProductItem
-          })
-        )
-
-        setState((prev) => ({
-          ...prev,
-          products: productsWithVotes,
-        }))
-        setState((prev) => ({ ...prev, selectedProduct: null }))
-        alert('Pack size added successfully!')
-      })()
-    } catch (error: any) {
-      alert(error.message || 'Failed to add pack size')
-    }
-  }, [brandId, state.selectedProduct, state.productForm.pack_size, state.productForm.gtin])
-
-  // Fetch brand metrics
-  const fetchBrandMetrics = useCallback(async (id: string) => {
-    setState((prev) => ({ ...prev, brandIdForMetrics: id, showBrandMetrics: true }))
-
-    try {
-      const supabase = createSupabaseBrowserClient()
-      const { data, error } = await supabase
-        .rpc('get_brand_metrics', { p_brand_id: id } as any)
-
-      if (error) throw error
-    } catch (error: any) {
-      alert(error.message || 'Failed to fetch brand metrics')
-    }
   }, [])
 
   return (

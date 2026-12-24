@@ -222,7 +222,7 @@ test.describe('T10 · Account Onboarding', () => {
       expect(url).not.toMatch(/\?intent=|&role=|&product_id=/)
     })
 
-    test('logout on shared browser cannot be exploited via replay', async ({ page, browser }) => {
+    test('logout on shared browser cannot be exploited via replay', async ({ browser }) => {
       // Sign in in one context
       const context1 = await browser.newContext()
       const page1 = await context1.newPage()

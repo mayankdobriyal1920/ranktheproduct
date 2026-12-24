@@ -1,4 +1,3 @@
-import { test, expect } from '@playwright/test'
 import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
