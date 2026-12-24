@@ -19,7 +19,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    browser: 'chromium',
+    browserName: 'chromium',
     headless: true,
     viewport: { width: 1280, height: 720 },
     baseURL: APP_ORIGIN,

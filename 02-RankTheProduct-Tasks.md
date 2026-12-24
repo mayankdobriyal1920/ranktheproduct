@@ -271,7 +271,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — At 360 px browse all 41 records without signing in. Back restores the previous position. A delayed old response cannot replace current results. Inspect the first response without JavaScript and check clearing filters and history after three batches.
 
-- [ ] **T09 · Detail pages**
+- [x] **T09 · Detail pages**
 
   **AI prompt**
 

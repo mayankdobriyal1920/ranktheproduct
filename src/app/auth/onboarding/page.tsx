@@ -24,6 +24,8 @@
  */
 "use client";
 
+import { Suspense } from 'react'
+
 import { useEffect } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -33,7 +35,7 @@ interface OnboardingFormData {
   productId?: string
 }
 
-export default function OnboardingPage() {
+function OnboardingPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   
@@ -210,4 +212,8 @@ export default function OnboardingPage() {
       </main>
     </div>
   )
+}
+
+export default function OnboardingPage(): React.ReactElement {
+  return <Suspense fallback={null}><OnboardingPageContent /></Suspense>
 }

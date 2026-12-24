@@ -13,9 +13,8 @@
 
 import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/types/supabase'
 import { cookies } from 'next/headers'
-import { type Database } from '@/types/supabase'
-import type { UserRole, UserStatus } from '@/types/database'
 
 /**
  * Create a request-scoped Supabase server client.
@@ -49,10 +48,36 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient<Datab
 }
 
 /**
+ * Verify origin on state-changing HTTP handlers.
+ * 
+ * @param expectedOrigin - The exact expected origin (scheme + host + port)
+ * @param origin - The request's Origin or Referer header value
+ * @returns True if the request origin matches
+ * @throws {Error} If the origin does not match
+ */
+export function verifyOrigin(expectedOrigin: string, origin: string): true {
+  // Parse the expected origin to extract scheme + host
+  const expectedUrl = new URL(expectedOrigin)
+  const requestOrigin = new URL(origin, 'http://dummy') // dummy protocol to just get host
+
+  // Compare origin exactly (scheme + host + port)
+  if (
+    requestOrigin.origin !== expectedUrl.origin ||
+    !origin.startsWith(expectedOrigin)
+  ) {
+    throw new Error(
+      `Invalid origin: expected ${expectedOrigin}, got ${origin}`
+    )
+  }
+
+  return true
+}
+
+/**
  * Require that a user is authenticated.
  * Throws a 401 error if not authenticated.
  * 
- * @returns The authenticated user's profile data
+ * @returns The authenticated user's profile data and supabase client
  * @throws {Error} If user is not authenticated
  */
 export async function requireUser(): Promise<{
@@ -94,116 +119,6 @@ export async function requireUser(): Promise<{
 }
 
 /**
- * Require that the current user is the owner of a given resource.
- * 
- * @param resourceId - The ID of the resource to check ownership for
- * @param tableName - The name of the table containing the owner_id column
- * @returns True if the current user owns the resource
- * @throws {Error} If the current user is not the owner
- */
-export async function requireOwner(resourceId: string, tableName: 'brands' | 'bookings' | 'payments' | 'refunds'): Promise<true> {
-  const supabase = await createSupabaseServerClient()
-
-  switch (tableName) {
-    case 'brands': {
-      const { data: brand } = await supabase
-        .from('brands')
-        .select('owner_id')
-        .eq('id', resourceId)
-        .single()
-      if (!brand || brand.owner_id !== (await getCurrentUserId(supabase))) {
-        throw new Error('Not the brand owner')
-      }
-      return true
-    }
-    case 'bookings':
-      // Need to check through products/brands chain
-      const { data: booking } = await supabase
-        .from(tableName)
-        .select('brand_id')
-        .eq('id', resourceId)
-        .single()
-      if (!booking) {
-        throw new Error('Booking not found')
-      }
-      // Verify brand owner
-      const { data: brand } = await supabase
-        .from('brands')
-        .select('owner_id')
-        .eq('id', booking.brand_id)
-        .single()
-      if (!brand || brand.owner_id !== (await getCurrentUserId(supabase))) {
-        throw new Error('Not the brand owner')
-      }
-      return true
-    case 'payments':
-      // Check through booking -> brand
-      const { data: payment } = await supabase
-        .from(tableName)
-        .select('booking_id')
-        .eq('id', resourceId)
-        .single()
-      if (!payment) {
-        throw new Error('Payment not found')
-      }
-      const { data: paymentBooking } = await supabase
-        .from('bookings')
-        .select('brand_id')
-        .eq('id', payment.booking_id)
-        .single()
-      if (!paymentBooking) {
-        throw new Error('Booking not found for payment')
-      }
-      const { data: brandPayment } = await supabase
-        .from('brands')
-        .select('owner_id')
-        .eq('id', paymentBooking.brand_id)
-        .single()
-      if (!brandPayment || brandPayment.owner_id !== (await getCurrentUserId(supabase))) {
-        throw new Error('Not the brand owner for this payment')
-      }
-      return true
-    case 'refunds':
-      // Check through payment -> booking -> brand
-      const { data: refund } = await supabase
-        .from(tableName)
-        .select('payment_id')
-        .eq('id', resourceId)
-        .single()
-      if (!refund) {
-        throw new Error('Refund not found')
-      }
-      const { data: refundPayment } = await supabase
-        .from('payments')
-        .select('booking_id')
-        .eq('id', refund.payment_id)
-        .single()
-      if (!refundPayment) {
-        throw new Error('Payment not found for refund')
-      }
-      const { data: refundBooking } = await supabase
-        .from('bookings')
-        .select('brand_id')
-        .eq('id', refundPayment.booking_id)
-        .single()
-      if (!refundBooking) {
-        throw new Error('Booking not found for refund payment')
-      }
-      const { data: brandRefund } = await supabase
-        .from('brands')
-        .select('owner_id')
-        .eq('id', refundBooking.brand_id)
-        .single()
-      if (!brandRefund || brandRefund.owner_id !== (await getCurrentUserId(supabase))) {
-        throw new Error('Not the brand owner for this refund')
-      }
-      return true
-    default:
-      throw new Error('Invalid table name for requireOwner')
-  }
-}
-
-/**
  * Require that the current user is an operator.
  * Throws a 403 error if not an operator.
  * 
@@ -234,202 +149,3 @@ export async function requireOperator(): Promise<{
 
   return { operator, supabase }
 }
-
-/**
- * Get the current user's ID from the session.
- * Internal helper used by other authorization functions.
- */
-async function getCurrentUserId(supabase: SupabaseClient<Database>): Promise<string> {
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) {
-    throw new Error('Unable to get current user ID')
-  }
-  return user.id
-}
-
-/**
- * Check if the current user is an operator in the database.
- */
-export async function isCurrentUserOperator(): Promise<boolean> {
-  const supabase = await createSupabaseServerClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) {
-    return false
-  }
-  const { data: operator, error: opError } = await supabase
-    .from('operators')
-    .select('id')
-    .eq('id', user.id)
-    .single()
-  if (opError || !operator) {
-    return false
-  }
-  return true
-}
-
-/**
- * Check if the current user is a brand owner.
- */
-export async function isCurrentUserBrandOwner(): Promise<boolean> {
-  const supabase = await createSupabaseServerClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) {
-    return false
-  }
-  const { data: brand, error: brandError } = await supabase
-    .from('brands')
-    .select('owner_id')
-    .eq('owner_id', user.id)
-    .limit(1)
-    .single()
-  if (brandError || !brand) {
-    return false
-  }
-  return true
-}
-
-/**
- * Check if the current user's account is suspended.
- */
-export async function isCurrentUserSuspended(): Promise<boolean> {
-  const supabase = await createSupabaseServerClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) {
-    return false
-  }
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('is_suspended')
-    .eq('id', user.id)
-    .single()
-  if (profileError || !profile) {
-    return false
-  }
-  return profile.is_suspended
-}
-
-/**
- * Check if the current user's account is active.
- */
-export async function isCurrentUserActive(): Promise<boolean> {
-  const supabase = await createSupabaseServerClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) {
-    return false
-  }
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('is_active, is_suspended')
-    .eq('id', user.id)
-    .single()
-  if (profileError || !profile) {
-    return false
-  }
-  return profile.is_active && !profile.is_suspended
-}
-
-/**
- * Verify origin on state-changing HTTP handlers.
- * 
- * @param expectedOrigin - The exact expected origin (scheme + host + port)
- * @param origin - The request's Origin or Referer header value
- * @returns True if the request origin matches
- * @throws {Error} If the origin does not match
- */
-export function verifyOrigin(expectedOrigin: string, origin: string): true {
-  // Parse the expected origin to extract scheme + host
-  const expectedUrl = new URL(expectedOrigin)
-  const requestOrigin = new URL(origin, 'http://dummy') // dummy protocol to just get host
-
-  // Compare origin exactly (scheme + host + port)
-  if (
-    requestOrigin.origin !== expectedUrl.origin ||
-    !origin.startsWith(expectedOrigin)
-  ) {
-    throw new Error(
-      `Invalid origin: expected ${expectedOrigin}, got ${origin}`
-    )
-  }
-
-  return true
-}
-
-/**
- * Get the current user's role from the database.
- */
-export async function getCurrentUserRole(): Promise<'individual' | 'brand' | 'operator' | 'guest'> {
-  const supabase = await createSupabaseServerClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) {
-    return 'guest'
-  }
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
-  if (profileError || !profile) {
-    return 'guest'
-  }
-  return profile.role as 'individual' | 'brand' | 'operator' | 'guest'
-}
-
-/**
- * Verify that the current user has the minimum required role.
- * @param minRole - Minimum required role ('individual' < 'brand' < 'operator')
- */
-export async function verifyMinRole(minRole: 'individual' | 'brand' | 'operator'): Promise<true> {
-  const role = await getCurrentUserRole()
-  const roleHierarchy: Record<string, number> = {
-    individual: 1,
-    brand: 2,
-    operator: 3,
-    guest: 0,
-  }
-
-  if ((roleHierarchy[role] || 0) < (roleHierarchy[minRole] || 0)) {
-    throw new Error(
-      `Insufficient role: required ${minRole}, got ${role}`
-    )
-  }
-
-  return true
-}
-
-/**
- * Sanitize and validate user input for RPC calls.
- * Prevents SQL injection and ensures type safety.
- */
-export function validateRpcInput(input: Record<string, any>): Record<string, any> {
-  const validated: Record<string, any> = {}
-
-  for (const [key, value] of Object.entries(input)) {
-    // Reject null prototype attacks
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      // Recursively validate nested objects, but limit depth
-      if (key === 'proposed_fields' || key === 'validated_proposed_values' || key === 'reason') {
-        validated[key] = value
-      } else {
-        throw new Error(`Invalid input: ${key} must be a simple type`)
-      }
-    } else {
-      // Allow primitive types: string, number, boolean
-      validated[key] = value
-    }
-  }
-
-  return validated
-}
-
-/**
- * Create a safe subset of data for browser consumption.
- * Removes any sensitive fields before sending to client.
- */
-export function sanitizeForBrowser<T>(data: T): T {
-  // This is a TypeScript-cast helper; actual sanitization
-  // should be done at the RPC/ query level
-  return data as unknown as T
-}
-
-// Export types for use in Route Handlers and Server Components
-export type { UserRole, UserStatus }

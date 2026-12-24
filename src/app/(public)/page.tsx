@@ -35,7 +35,7 @@ import { useDebouncedSearch } from '@/lib/hooks/use-debounced-search'
 import { MobileHeader } from '@/components/mobile-header'
 import { EmptyState } from '@/components/empty-state'
 import { LoadMoreButton } from '@/components/load-more-button'
-import { listProductsWithRank } from '@/lib/domain'
+import { listProductsWithRank } from '@/lib/domain/server-actions'
 
 interface HomePageProduct {
   productId: string
@@ -66,7 +66,7 @@ interface HomePageUrls {
  * - Empty state handling
  * - Skip links
  */
-export const HomePage = () => {
+const HomePage = () => {
   const urls: HomePageUrls = {
     pathname: usePathname(),
     searchParams: useSearchParams(),

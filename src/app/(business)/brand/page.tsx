@@ -18,7 +18,7 @@
  * - Normalized duplicate detection
  */
 
-import { useState, useEffect, useCallback } from 'react'
+import { Suspense, useState, useEffect, useCallback } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 
@@ -43,7 +43,7 @@ interface BrandSearchResult {
   has_pending_submission: boolean
 }
 
-export default function BrandOnboarding() {
+function BrandOnboardingContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
 
@@ -515,4 +515,8 @@ export default function BrandOnboarding() {
       )}
     </div>
   )
+}
+
+export default function BrandOnboarding(): React.ReactElement {
+  return <Suspense fallback={null}><BrandOnboardingContent /></Suspense>
 }

@@ -10,7 +10,7 @@
 
 "use client"
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
 interface RoleOption {
@@ -19,7 +19,7 @@ interface RoleOption {
   description: string
 }
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [showRoleSelection, setShowRoleSelection] = useState(true)
@@ -198,4 +198,8 @@ export default function LoginPage() {
       </main>
     </div>
   )
+}
+
+export default function LoginPage(): React.ReactElement {
+  return <Suspense fallback={null}><LoginPageContent /></Suspense>
 }

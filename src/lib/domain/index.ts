@@ -15,73 +15,6 @@
 import { createSupabaseServerClient } from '../server/auth-helpers'
 
 /**
- * Public catalogue listing with global ranking
- * 
- * Corresponds to SQL function: public.list_products_with_rank(search_query, category_filter, offset_val, limit_val)
- * 
- * Ranking rules (Section 4 spec):
- * - Weighted = (sum of eligible scores + 55) / (eligible count + 10) without rounding
- * - Ordinary mean displayed to 1 decimal place
- * - 0 votes: "No ratings yet", 1-4 votes: "average Provisional", 5+ votes: average
- * - Global rank: ordered by weighted_score DESC, vote_count DESC, product_id ASC
- * - Ties broken by higher eligible count then ascending product ID
- * - Sponsorship excluded from calculation
- * - Only published products of visible (approved) brands and eligible voters
- * - Global ranks calculated BEFORE filters are applied
- * - Implements escaped literal search (trim, case-fold, 80 char cap, % and _ treated as literals)
- * - Validates category against active approved brands
- * - Bounds pagination limit to 1-20
- */
-export interface ListProductsWithRankResult {
-    product_id: string
-    product_name: string
-    brand_name: string
-    market: string
-    vote_count: number
-    weighted_score: number  // Full precision, no rounding for rank
-    ordinary_mean: number   // Displayed to 1 decimal
-    is_provisional: boolean
-    display_text: string
-    global_rank: number
-}
-
-export interface ListProductsWithRankParams {
-    search_query?: string
-    category_filter?: string
-    offset_val?: number
-    limit_val?: number
-}
-
-export async function listProductsWithRank(
-    params: ListProductsWithRankParams = {}
-): Promise<ListProductsWithRankResult[]> {
-    const {
-        search_query = '',
-        category_filter = '',
-        offset_val = 0,
-        limit_val = 20,
-    } = params
-
-    const supabase = await createSupabaseServerClient()
-
-    // Use type assertion because project RPC types are derived from migrations
-    // and may not perfectly infer complex record parameter types
-    const { data, error } = await supabase
-        .rpc('list_products_with_rank', {
-            search_query: search_query,
-            category_filter: category_filter,
-            offset_val: offset_val,
-            limit_val: limit_val,
-        } as any)
-
-    if (error) {
-        return []
-    }
-
-    return (data as ListProductsWithRankResult[]) || []
-}
-
-/**
  * Public catalogue listing with histogram of vote score distribution (1-10).
  * 
  * Corresponds to SQL function: public.list_products_with_histogram(search_query, category_filter, offset_val, limit_val)
@@ -329,5 +262,41 @@ export function getDisplayText(voteCount: number, ordinaryMean: number): string 
     return ordinaryMean.toFixed(1)
 }
 
-// Types are exported individually via export interface above;
+/**
+ * Generate SEO metadata for public pages.
+ * 
+ * Uses APP_ORIGIN from environment for canonical links.
+ * Falls back to the page title if APP_ORIGIN is not set.
+ * Returns a Next.js metadata object compatible with App Router.
+ */
+export function generateMetadata(
+  slug: string,
+  title: string,
+  description?: string
+) {
+  const origin = typeof process !== 'undefined' && process.env.APP_ORIGIN
+    ? process.env.APP_ORIGIN
+    : 'https://ranktheproduct.local'
+
+  const canonicalUrl = new URL('/' + slug, origin).href
+
+  return {
+    title: title + ' · RankTheProduct',
+    description: description || 'Learn how ranking works on RankTheProduct',
+    keywords: ['ranking', 'scoring', 'methodology'],
+    openGraph: {
+      title: title + ' · RankTheProduct',
+      description: description || 'Learn how ranking works on RankTheProduct',
+      url: canonicalUrl,
+      siteName: 'RankTheProduct',
+    },
+    twitter: {
+      title: title + ' · RankTheProduct',
+      description: description || 'Learn how ranking works on RankTheProduct',
+    },
+    links: {
+      canonical: canonicalUrl,
+    },
+  }
+}
 // no additional export type block needed to avoid conflicts.

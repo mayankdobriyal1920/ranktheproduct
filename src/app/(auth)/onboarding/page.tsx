@@ -14,7 +14,7 @@
 
 "use client"
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
 interface RoleOption {
@@ -24,7 +24,7 @@ interface RoleOption {
   disabled?: boolean
 }
 
-export default function OnboardingPage() {
+function OnboardingPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   
@@ -320,4 +320,8 @@ useEffect(() => {
       </main>
     </div>
   )
+}
+
+export default function OnboardingPage(): React.ReactElement {
+  return <Suspense fallback={null}><OnboardingPageContent /></Suspense>
 }
