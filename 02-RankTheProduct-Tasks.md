@@ -315,7 +315,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Two concurrent saves leave one vote. Editing preserves count. Removing twice is safe. Disabled voting, invalid scores, guests, brands and operators cannot mutate scores. Test limits at 20/21 and 150/151 including concurrent attempts and expiry.
 
-- [ ] **T12 · Rating interaction**
+- [x] **T12 · Rating interaction**
 
   **AI prompt**
 

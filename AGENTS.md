@@ -24,7 +24,7 @@ Version 1.0 · 23 December 2026 (updated 24 December 2026)
 | **T09 · Detail pages** | ⏳ **Pending (out of order)** | `/p/[id]`, `/b/[id]`, `/how-it-works` with metadata, canonicals, histogram, claim link, image zoom | **Do next after T12** |
 | T10 · Account onboarding | ✅ Complete | `/login`, `/auth/callback`, finish_signup, signout, 10 tests | T11 |
 | T11 · Vote functions | ✅ Complete | `003_vote_functions.sql`, server actions, rolling limits, audit, 53 tests | T12 |
-| T12 · Rating interaction | 🔄 In progress | Rate panel, favourites, `/me`, `/me/favourites`, `/me/discover`, `/account` | T13 |
+| T12 · Rating interaction | ✅ Complete | Rate panel, favourites, `/me`, `/me/favourites`, `/me/discover`, `/account` | T13 |
 | T13 · Brand application | ✅ Complete (done ahead of T09) | `/brand`, `/api/brand`, proof challenge, duplicate detection, 10 tests | T14 |
 | T14–T32 | ⏳ Pending | Not started | — |
 
