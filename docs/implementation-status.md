@@ -135,3 +135,29 @@ npm run test:db
 - Implement validated actor helpers
 - Set up transaction-safe rolling action counters
 - Test identity and database status on each action
+
+---
+
+# Task Status Summary (24 December 2026)
+
+| Task | Status | Evidence / Commit |
+|------|--------|-------------------|
+| T01 · Next.js project shell | PASS | `9d84fd6`, `fa0a97e` — App Router, strict TS, layout, error/loading boundaries, official logo & manifest |
+| T02 · Quality checks | PASS | `0af57f6` — lint, typecheck, Vitest, Playwright, CI scripts |
+| T03 · Database foundation | PASS | `b8efe47` — `001_initial_schema.sql`, 19 tables, enums, constraints |
+| T04 · Permission boundaries | PASS | `06199c2` — 51 RLS policies, auth helpers, RPC helpers, origin validation, audit |
+| T05 · Google configuration | PASS | `cd620bb` — Google OAuth callback, login, onboarding, role confirmation |
+| T06 · Ranking query | PASS | `baa912e` — `002_ranking_query.sql`, weighted `(sum+55)/(count+10)`, domain functions, 13 tests |
+| T07 · Catalogue read functions | PASS | `be1cff1` — list/get RPCs, `/api/products`, histogram, 17 tests |
+| T08 · Public list and navigation | PASS | `3509b9a` — home Server Component, search, filters, Load more, empty state |
+| T09 · Detail pages | UNRUN | **Skipped out of order** — implement before T14 |
+| T10 · Account onboarding | PASS | `8742089`, `599be62` — login, callback, finish_signup, signout, 10 tests |
+| T11 · Vote functions | PASS | `6b9fadf` — `003_vote_functions.sql`, server actions, 20/min & 150/day limits, 53 tests |
+| T12 · Rating interaction | IN PROGRESS | subagent working |
+| T13 · Brand application | PASS | `6433978` — `/brand`, `/api/brand`, 7-day proof challenge, 10 tests (executed under "T09" label) |
+| T14–T32 | UNRUN | Not started |
+
+## Working rules for future sessions
+- Verify the exact task ID and title in `02-RankTheProduct-Tasks.md` before starting any task.
+- After acceptance criteria pass, check `- [x]` for that task in `02-RankTheProduct-Tasks.md`, update this file and `AGENTS.md`, commit, push, verify remote, then STOP and ask for approval before the next task.
+- T09 · Detail pages must be implemented before T14 to restore strict T01–T32 order.
