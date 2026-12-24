@@ -52,7 +52,7 @@ const PRODUCT: ProductRatingDetails = {
 function makeVote(score: number, updatedAt: string, name: string, category = 'chocolates'): MyVoteHistoryItem {
   return {
     vote_id: `vote-${name}`,
-    product_id: PRODUCT_ID,
+    product_id: `bbbbbbbb-bbbb-bbbb-bbbb-${name.replace(/[^a-z0-9]/gi, '').padEnd(12, '0').slice(0, 12)}`,
     product_name: name,
     brand_id: BRAND_ID,
     brand_name: 'Example Foods',
@@ -286,6 +286,7 @@ describe('T12 · VotePanel submission lifecycle', () => {
     expect(byTestId('score-6').getAttribute('aria-checked')).toBe('true')
 
     Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true })
+    await act(async () => { window.dispatchEvent(new Event('online')) })
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -360,7 +361,7 @@ describe('T12 · personal dashboard', () => {
       select.value = 'snacks'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    const list = query('ul[role="list"]:last-of-type')
+    const list = byTestId('history-list')
     expect(list.textContent).toContain('Salted Crisps')
     expect(list.textContent).not.toContain('Dark Bites')
   })

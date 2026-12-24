@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:db": "supabase migration exec init.sql --db-url postgresql://postpostgres:postgres@localhost:54322/postgres",
     "test:db:t11": "bash tests/db/run-t11-db-tests.sh",
+    "test:db:t12": "bash tests/db/run-t12-db-tests.sh",
     "test:e2e": "playwright test",
     "test:a11y": "axe-cli",
     "test:visual": "playwright test --visual-total-diff-threshold=0.1 --visual-percents-threshold=0.1",
