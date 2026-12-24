@@ -13,3 +13,10 @@ next-env.d.ts
 # Built assets
 dist/
 .env*
+
+# Supabase credentials and OAuth secrets
+supabase/.temp/
+client_secret_*.json
+
+# Google OAuth client secret (never commit)
+*.apps.googleusercontent.com.json
