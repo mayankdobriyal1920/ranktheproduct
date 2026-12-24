@@ -7,14 +7,6 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata = {
   title: "RankTheProduct",
   description: "Compare packaged foods at a glance. Google sign-in to rate foods.",
-  icons: {
-    icon: [
-      { rel: "icon", type: "image/png", sizes: "1254x1254", href: "/official-logo.png" },
-      { rel: "icon", type: "image/png", sizes: "32x32", href: "/official-logo.png" },
-    ],
-    apple: [{ rel: "apple-touch-icon", sizes: "1254x1254", href: "/official-logo.png" }],
-  },
-  manifest: "/manifest.json",
 };
 
 export default function RootLayout({
