@@ -3,7 +3,6 @@ import { NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 
 export async function GET(request: NextRequest) {
-  // We'll build the response progressively
   const res = new NextResponse(null, {
     status: 302,
     headers: {
@@ -36,27 +35,20 @@ export async function GET(request: NextRequest) {
     }
   )
 
-  // The user is being redirected back from Google after authorization.
-  // Supabase automatically processes the OAuth callback when the user
-  // is redirected back to /auth/callback with the session cookie set.
-  
-  // Get the session that was created by the OAuth flow
+  // Get the session from Supabase (set by Google OAuth redirect)
   const { data, error } = await supabase.auth.getSession()
 
   if (error) {
-    // Log error for debugging (suppress in production)
-    // In production, errors are tracked via sentry or similar
-    // console.error('Google OAuth callback error:', error.message)
     return NextResponse.redirect(new URL('/login?error=auth_failed', origin))
   }
 
-  // If no session after OAuth, something went wrong
+  // If no session after OAuth callback, something went wrong
   if (!data.session) {
     return NextResponse.redirect(new URL('/login?error=no_session', origin))
   }
 
   // Session exists - user is now signed in via Google
-  // Ensure the profile exists in our database
+  // Ensure profile exists in database
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('*')
@@ -64,12 +56,10 @@ export async function GET(request: NextRequest) {
     .single()
 
   if (profileError && profileError.code !== 'PGRST116') {
-    // PGRST116 is "no rows returned" which is OK if profile doesn't exist yet
-    // Profile fetch error handled without console logging
     return NextResponse.redirect(new URL('/login?error=profile', origin))
   }
 
-  // If profile doesn't exist, create one with default role 'individual'
+  // Create profile if it doesn't exist
   if (!profile) {
     const { error: createError } = await supabase
       .from('profiles')
@@ -83,34 +73,32 @@ export async function GET(request: NextRequest) {
       })
 
     if (createError) {
-      // Profile creation error handled without console logging
       return NextResponse.redirect(new URL('/login?error=profile_create', origin))
     }
   }
 
-  // Check for stored role from the login page (passed as query param)
+  // Read role from URL query param (set during signInWithOAuth redirectTo)
   const url = new URL(request.url)
   const storedRole = url.searchParams.get('role')
 
-  // If a role was stored before the OAuth flow, use it to update the profile
+  // Update profile role if role was specified
   if (storedRole === 'individual' || storedRole === 'brand') {
     const targetRole = storedRole as 'individual' | 'brand'
-    if (profile.role !== targetRole) {
+    // Need to check current profile role first
+    if (!profile || profile.role !== targetRole) {
       await supabase
         .from('profiles')
-        .update({ role: targetRole })
-        .eq('id', data.session.user.id)
+        .upsert({
+          id: data.session.user.id,
+          role: targetRole,
+          is_active: true,
+          is_suspended: false,
+          is_deletion_requested: false,
+          terms_version: profile?.terms_version ?? 0,
+        }, { onConflict: 'id' })
     }
   }
 
-  // Determine the redirect destination
-  let redirectTo = '/'
-
-  // If there's a stored return path from before the login, use it
-  const storedReturnPath = url.searchParams.get('return_path')
-  if (storedReturnPath) {
-    redirectTo = storedReturnPath
-  }
-
-  return NextResponse.redirect(new URL(redirectTo, origin))
+  // Redirect to home page after successful login
+  return NextResponse.redirect(new URL('/', origin))
 }
