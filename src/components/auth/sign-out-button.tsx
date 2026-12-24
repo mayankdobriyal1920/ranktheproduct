@@ -43,6 +43,7 @@ export function SignOutButton() {
           'pending_vote_product_id',
           'pending_intent_token',
           'return_path',
+          'rtp_pending_vote_intent',
         ]
         
         storageKeys.forEach((key) => {
