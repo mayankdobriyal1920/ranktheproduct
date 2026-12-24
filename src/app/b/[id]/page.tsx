@@ -7,7 +7,6 @@
 
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { SiteHeader } from '@/components/site-header'
 import { getBrandWithRankedProducts } from '@/lib/domain'
 import { createSupabaseServerClient } from '@/lib/server/auth-helpers'
 
@@ -39,9 +38,7 @@ export default async function BrandPage({
   if (error || !brand) notFound()
 
   return (
-    <>
-      <SiteHeader accountType="guest" />
-      <main className="mx-auto max-w-4xl space-y-5 p-4">
+    <main className="mx-auto max-w-4xl space-y-5 p-4">
         <header className="space-y-1">
           <h1 className="text-2xl font-bold text-foreground">
             {brand.name}
@@ -101,7 +98,6 @@ export default async function BrandPage({
             </ul>
           )}
         </div>
-      </main>
-    </>
+    </main>
   )
 }

@@ -8,7 +8,6 @@
 
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { SiteHeader } from '@/components/site-header'
 import { VotePanel } from '@/components/rating/vote-panel'
 import { getProductRatingDetails, getSessionSnapshot } from '@/lib/server/rating-data'
 
@@ -35,9 +34,7 @@ export default async function VotePage({
   if (!product) notFound()
 
   return (
-    <>
-      <SiteHeader accountType={session.accountType} />
-      <main id="main-content" className="mx-auto max-w-4xl space-y-5 p-4">
+    <main id="main-content" className="mx-auto max-w-4xl space-y-5 p-4">
         <div className="space-y-1">
           <Link href={`/p/${product.product_id}`} className="text-sm text-muted underline">
             ← Back to {product.product_name}
@@ -57,7 +54,6 @@ export default async function VotePage({
           isActiveIndividual={session.isActiveIndividual}
           fromGoogleReturn={query.resumed_from === 'google_callback'}
         />
-      </main>
-    </>
+    </main>
   )
 }

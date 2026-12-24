@@ -1,9 +1,6 @@
 import "../../globals.css";
-import { Inter } from "next/font/google";
 import { SideMenu } from "@/components/admin/side-menu";
 import { createSupabaseServerClient } from "@/lib/server/auth-helpers";
-
-const inter = Inter({ subsets: ["latin"] });
 
 export const metadata = {
   title: "Admin · RankTheProduct",
@@ -14,7 +11,9 @@ interface Props {
   children: React.ReactNode;
 }
 
-export default async function AdminLayout({ children }: Props) {
+export default async function AdminLayout({
+  children,
+}: Props): Promise<React.ReactElement> {
   // Verify operator access - this runs on server side
   const supabase = await createSupabaseServerClient();
   const {
@@ -33,7 +32,7 @@ export default async function AdminLayout({ children }: Props) {
 
   return (
     <html lang="en">
-      <body className={inter.className}>
+      <body>
         <SideMenu />
         <div className="flex min-h-screen">
           <div className="w-64 border-right flex-shrink-0 bg-gray-50">

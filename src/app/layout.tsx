@@ -1,8 +1,6 @@
 import "./globals.css";
-import { Inter } from "next/font/google";
 import { Suspense } from "react";
-
-const inter = Inter({ subsets: ["latin"] });
+import { SiteHeader } from "@/components/site-header";
 
 export const metadata = {
   title: "RankTheProduct",
@@ -13,12 +11,15 @@ export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
-}) {
+}): React.ReactElement {
   return (
     <html lang="en">
-      <body className={inter.className}>
+      <body>
         <Suspense fallback={<div aria-live="polite">Loading...</div>}>
-          {children}
+          <SiteHeader />
+          <div id="site-content" tabIndex={-1}>
+            {children}
+          </div>
         </Suspense>
       </body>
     </html>

@@ -128,18 +128,6 @@ useEffect(() => {
 
   return (
     <div className="min-h-screen bg-background p-4 max-w-2xl mx-auto">
-      <nav className="p-4 border-b border-border flex items-center justify-between">
-        <a href="/" className="text-lg font-medium">
-          RankTheProduct
-        </a>
-        <a
-          href="/"
-          className="text-sm text-muted hover:text-foreground"
-        >
-          Browse foods
-        </a>
-      </nav>
-
       <main className="p-8 flex flex-col items-center gap-6">
         <div className="w-full space-y-4">
           <h1 className="text-2xl font-bold text-center">

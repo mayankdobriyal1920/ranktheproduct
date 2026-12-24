@@ -36,17 +36,6 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-background p-4 max-w-md mx-auto">
-      <nav className="p-4 border-b">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <a href="/" className="text-lg font-medium">
-            RankTheProduct
-          </a>
-          <a href="/" className="text-sm text-muted hover:text-foreground">
-            ← Back to home
-          </a>
-        </div>
-      </nav>
-
       <main className="flex flex-col items-center justify-center py-12">
         <div className="text-center">
           <h2 className="text-2xl font-bold mb-4">Sign in to RankTheProduct</h2>

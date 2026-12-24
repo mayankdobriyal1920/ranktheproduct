@@ -8,7 +8,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { notFound } from 'next/navigation'
-import { SiteHeader } from '@/components/site-header'
 import { getProductWithRank } from '@/lib/domain'
 import { getDisplayText } from '@/lib/domain'
 import { VoteResults } from '@/components/rating/vote-results'
@@ -78,9 +77,7 @@ export default async function ProductPage({
   const rateHref = `/p/${product.product_id}/vote${resumed ? '?resumed_from=google_callback' : ''}`
 
   return (
-    <>
-      <SiteHeader accountType="guest" />
-      <main id="main-content" className="mx-auto max-w-4xl space-y-5 p-4">
+    <main id="main-content" className="mx-auto max-w-4xl space-y-5 p-4">
         {resumed && (
           <p className="rounded-md border border-border bg-muted/10 p-3 text-sm text-foreground" role="status">
             Signed in with Google. Choose a score and confirm to submit your rating — no rating was submitted automatically.
@@ -173,7 +170,6 @@ export default async function ProductPage({
         <p className="text-xs text-muted">
           Community rankings pool votes across users worldwide. No comments or voter identities are shown.
         </p>
-      </main>
-    </>
+    </main>
   )
 }
