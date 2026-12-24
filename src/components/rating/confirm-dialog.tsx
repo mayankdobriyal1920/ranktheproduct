@@ -62,7 +62,7 @@ export function ConfirmDialog({
     }
 
     document.addEventListener('keydown', handleKeyDown)
-    return () => {
+    return (): void => {
       document.removeEventListener('keydown', handleKeyDown)
       previous?.focus?.()
     }

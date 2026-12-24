@@ -218,7 +218,7 @@ export function PersonalDashboard({
             No ratings match this category. <button type="button" onClick={() => handleCategoryChange('')} className="underline">Clear filter</button>
           </p>
         ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border" role="list">
+          <ul className="divide-y divide-border rounded-lg border border-border" role="list" data-testid="history-list">
             {visibleVotes.map((vote) => (
               <li key={vote.product_id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                 <div className="min-w-0 flex-1">

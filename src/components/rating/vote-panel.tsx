@@ -157,7 +157,7 @@ export function VotePanel({
     updateOnline()
     window.addEventListener('online', updateOnline)
     window.addEventListener('offline', updateOnline)
-    return () => {
+    return (): void => {
       window.removeEventListener('online', updateOnline)
       window.removeEventListener('offline', updateOnline)
     }
@@ -168,7 +168,7 @@ export function VotePanel({
     const timer = window.setInterval(() => {
       setRetryAfter((current) => (current <= 1 ? 0 : current - 1))
     }, 1000)
-    return () => window.clearInterval(timer)
+    return (): void => window.clearInterval(timer)
   }, [retryAfter])
 
   const savePendingIntent = useCallback((action: VoteActionIntent): void => {
@@ -416,7 +416,6 @@ export function VotePanel({
   const canSubmit =
     !busy &&
     results.voting_enabled &&
-    isActiveIndividual &&
     selectedScore !== null &&
     tried &&
     retryAfter === 0 &&
