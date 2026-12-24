@@ -381,7 +381,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Test valid JPEG, PNG and WebP, oversized dimensions, invalid files, SVG, cross-owner access and rejected-image cleanup. Verify metadata removal. Verify the deployment request limit accepts a valid file at the cap and oversized uploads fail cleanly.
 
-- [ ] **T16 · Product lifecycle**
+- [x] **T16 · Product lifecycle**
 
   **AI prompt**
 
