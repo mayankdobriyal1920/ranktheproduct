@@ -1,0 +1,15 @@
+# Next.js build artifacts
+.next/
+
+# Dependencies
+node_modules/
+
+# TypeScript
+tsconfig.json
+
+# Environment
+next-env.d.ts
+
+# Built assets
+dist/
+.env*
