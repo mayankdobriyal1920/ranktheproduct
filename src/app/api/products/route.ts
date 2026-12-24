@@ -1,17 +1,18 @@
 /**
- * API Route: Catalogue product listing with search, category, pagination, and histogram
+ * API Route: Catalogue product listing with search, category, pagination, histogram, and status filters
  * 
- * GET /api/products?search=&category=&offset=&limit=
+ * GET /api/products?search=&category=&status=&offset=&limit=
  * 
- * Requirements from T07:
+ * Requirements from T07/T16:
  * - Escaped literal search (trim, case-fold, 80 char cap, % and _ treated as literals)
  * - Category validation against active approved brands
  * - Bounded pagination (limit clamped to 1-20, offset clamped to 0+)
  * - Stable ID sorting (global ranking before filters)
  * - 1-10 histogram with counts summing to eligible vote count
- * - Share typed server queries across Server Components and API routes
+ * - Sponsorship Excluded.
+ * - Status filter: pending, approved, rejected, archived
  */
-
+ 
 import { NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/server/auth-helpers'
 
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url)
     const search = url.searchParams.get('search') ?? ''
     const category = url.searchParams.get('category') ?? ''
+    const status = url.searchParams.get('status') ?? ''
     const offset = parseInt(url.searchParams.get('offset') ?? '0', 10)
     const limit = parseInt(url.searchParams.get('limit') ?? '20', 10)
 
@@ -31,15 +33,16 @@ export async function GET(request: Request) {
 
     const supabase = await createSupabaseServerClient()
 
-    // --- Call list_products_with_rank RPC ---
+    // --- Call list_products_with_status RPC with optional status filter ---
     // The SQL function handles: trim, case-fold, 80 char cap, % and _ escaping,
     // category validation, and bounded pagination internally.
     const { data: products, error: rpcError } = await supabase
-      .rpc('list_products_with_rank', {
-        search_query: search,
-        category_filter: category.trim(),
-        offset_val,
-        limit_val,
+      .rpc('list_products_with_status', {
+        p_search_query: search,
+        p_category_filter: category.trim(),
+        p_status_filter: status || null,
+        p_offset_val: offset_val,
+        p_limit_val: limit_val,
       } as any)
 
     if (rpcError) {
@@ -49,7 +52,7 @@ export async function GET(request: Request) {
       )
     }
 
-    // --- Get histogram data ---
+    // --- Get histogram data (without status filter for overall stats) ---
     const { data: histogram, error: histError } = await supabase
       .rpc('list_products_with_histogram', {
         search_query: search,
@@ -83,6 +86,7 @@ export async function GET(request: Request) {
         is_provisional: boolean
         display_text: string
         global_rank: number
+        status: string
       }>,
       histogram: histogramRows.map(row => ({
         histogram_bucket: row.histogram_bucket,

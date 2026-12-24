@@ -373,18 +373,28 @@ export async function rpcSubmitBrandApplication(
  * 
  * @param productData - The product data to submit
  * @param brandId - The brand ID the product belongs to
+ * @param options - Optional flags: is_correction, revert_to_original_product_id
  * @returns The submitted product
  * @throws {Error} If validation fails
+ * 
+ * Handles three flows:
+ * 1. New product submission (brand owner submits new product)
+ * 2. Correction/submission (updating existing product - same ID for minor changes, new ID for flavour changes)
+ * 3. Duplicate detection and rejection
+ * Enforces submission limits, validates GTIN, tracks revisions.
  */
 export async function rpcSubmitProduct(
   productData: {
     name: string
-    variant?: string
+    variant?: string | null
     category: string
     market: string
-    image_path?: string
+    image_path?: string | null
+    pack_size?: string | null
+    gtin?: string | null
   },
-  brandId: string
+  brandId: string,
+  options?: { is_correction?: boolean; revert_to_original_product_id?: string | null }
 ) {
   // Get current user
   const { user: profile, supabase } = await requireUser()
@@ -400,47 +410,80 @@ export async function rpcSubmitProduct(
     throw new Error('Not the brand owner')
   }
 
-  // Check for duplicate product name in brand
-  const { data: existing } = await supabase
-    .from('products')
-    .select('id')
-    .eq('brand_id', brandId)
-    .eq('name', productData.name)
-    .maybeSingle()
-
-  if (existing) {
-    throw new Error('A product with this name already exists for this brand')
+  // Call the SQL submit_product function
+  // Type assertion needed because Supabase RPC types may not match exactly
+  const rpcOptions: any = {
+    p_brand_id: brandId,
+    p_owner_id: profile.id,
+    p_name: productData.name,
+    p_variant: productData.variant,
+    p_category: productData.category,
+    p_market: productData.market || 'global',
+    p_pack_size: productData.pack_size,
+    p_gtin: productData.gtin,
+    p_image_path: productData.image_path,
+    p_is_correction: options?.is_correction ?? false,
   }
 
-  // Insert product
-  const { data: product, error: productError } = await supabase
-    .from('products')
-    .insert({
-      brand_id: brandId,
-      name: productData.name,
-      variant: productData.variant,
-      category: productData.category,
-      market: productData.market,
-      image_path: productData.image_path,
-      status: 'pending', // New products start pending
-    })
-    .select()
-    .single()
-
-  if (productError) {
-    throw new Error(`Failed to submit product: ${productError.message}`)
+  // Only add revert_to_original_product_id if it's provided
+  if (options?.revert_to_original_product_id !== undefined) {
+    rpcOptions.p_revision_original_product_id = options.revert_to_original_product_id
   }
+
+  const { data, error } = (await supabase.rpc('submit_product', rpcOptions)) as {
+    data: Record<string, unknown>
+    error: any
+  }
+
+  if (error) {
+    throw new Error(`Failed to submit product: ${error.message}`)
+  }
+
+  if (data.ok === false) {
+    throw new Error(
+      typeof data.message === 'string'
+        ? data.message
+        : 'Failed to submit product.'
+    )
+  }
+
+  // Return the product data from the function result
+  // The SQL function returns a JSONB with ok, code, message, product_id, etc.
 
   // Log the action
+  const productId = (data as Record<string, unknown>).product_id as string || ''
+
   await supabase.from('action_log').insert({
     actor_id: profile.id,
     action: 'product',
-    object_id: product.id,
+    object_id: productId,
     reason: 'product_submission',
   })
 
   return {
-    product,
+    product: {
+      id: productId,
+      brand_id: brandId,
+      name: productData.name,
+      variant: productData.variant,
+      category: productData.category,
+      market: productData.market || 'global',
+      status: 'pending',
+      image_path: productData.image_path,
+      pack_size: productData.pack_size,
+      gtin: productData.gtin,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    ...(data as Record<string, unknown>).message
+      ? { message: (data as Record<string, unknown>).message as string }
+      : {},
+    ...(data as Record<string, unknown>).is_new_flavour
+      ? { is_new_flavour: (data as Record<string, unknown>).is_new_flavour as boolean }
+      : {},
+    ...(data as Record<string, unknown>).is_correction
+      ? { is_correction: (data as Record<string, unknown>).is_correction as boolean }
+      : {},
   }
 }
 
@@ -654,6 +697,180 @@ export async function rpcSendPasswordReset(email: string) {
   }
 
   return { success: true }
+}
+
+/**
+ * RPC: Approve a product submission/revision.
+ * 
+ * @param p_product_id - The product ID to approve
+ * @param p_operator_id - The operator ID performing the approval
+ * @param p_approval_reason - Optional reason for approval
+ * @returns Approval result
+ * @throws {Error} If not an operator or product not found
+ */
+export async function rpcApproveProductSubmission(
+  p_product_id: string,
+  p_operator_id: string,
+  p_approval_reason?: string
+) {
+  const { supabase } = await requireOperator()
+
+  const { data, error } = await supabase.rpc('approve_product_submission', {
+    p_product_id: p_product_id,
+    p_operator_id: p_operator_id,
+    p_approval_reason: p_approval_reason,
+  } as any)
+
+  if (error) {
+    throw new Error(`Failed to approve product: ${error.message}`)
+  }
+
+  const result = data as Record<string, unknown>
+  return {
+    ok: (result.ok === true),
+    code: (result.code as string) || 'OK',
+    message: (result.message as string) || 'Product approved successfully.',
+    product_id: (result.product_id as string) || p_product_id,
+    status: (result.status as string) || 'approved',
+  }
+}
+
+/**
+ * RPC: Reject a product submission/revision.
+ * 
+ * @param p_product_id - The product ID to reject
+ * @param p_operator_id - The operator ID performing the rejection
+ * @param p_rejection_reason - The reason for rejection
+ * @returns Rejection result
+ * @throws {Error} If not an operator or product not found
+ */
+export async function rpcRejectProductSubmission(
+  p_product_id: string,
+  p_operator_id: string,
+  p_rejection_reason: string
+) {
+  const { supabase } = await requireOperator()
+
+  const { data, error } = await supabase.rpc('reject_product_submission', {
+    p_product_id: p_product_id,
+    p_operator_id: p_operator_id,
+    p_rejection_reason: p_rejection_reason,
+  } as any)
+
+  if (error) {
+    throw new Error(`Failed to reject product: ${error.message}`)
+  }
+
+  const result = data as Record<string, unknown>
+  return {
+    ok: (result.ok === true),
+    code: (result.code as string) || 'OK',
+    message: (result.message as string) || 'Product rejected successfully.',
+    product_id: (result.product_id as string) || p_product_id,
+    status: (result.status as string) || 'rejected',
+  }
+}
+
+/**
+ * RPC: Archive a product.
+ * 
+ * @param p_product_id - The product ID to archive
+ * @param p_operator_id - The operator ID performing the archival
+ * @param p_archive_reason - The reason for archival
+ * @returns Archival result
+ * @throws {Error} If not an operator or product not found
+ */
+export async function rpcArchiveProduct(
+  p_product_id: string,
+  p_operator_id: string,
+  p_archive_reason: string
+) {
+  const { supabase } = await requireOperator()
+
+  const { data, error } = await supabase.rpc('archive_product', {
+    p_product_id: p_product_id,
+    p_operator_id: p_operator_id,
+    p_archive_reason: p_archive_reason,
+  } as any)
+
+  if (error) {
+    throw new Error(`Failed to archive product: ${error.message}`)
+  }
+
+  const result = data as Record<string, unknown>
+  return {
+    ok: (result.ok === true),
+    code: (result.code as string) || 'OK',
+    message: (result.message as string) || 'Product archived successfully.',
+    product_id: (result.product_id as string) || p_product_id,
+    status: (result.status as string) || 'archived',
+    reason: (result.reason as string) || p_archive_reason,
+  }
+}
+
+/**
+ * RPC: Get brand metrics with 7/30/90-day aggregate trends.
+ * 
+ * @param p_brand_id - The brand ID to get metrics for
+ * @returns Brand metrics result
+ * @throws {Error} If brand not found
+ */
+export async function rpcGetBrandMetrics(
+  p_brand_id: string
+) {
+  const supabase = await createSupabaseServerClient()
+
+  const { data, error } = await supabase.rpc('get_brand_metrics', {
+    p_brand_id: p_brand_id,
+  } as any)
+
+  if (error) {
+    throw new Error(`Failed to fetch brand metrics: ${error.message}`)
+  }
+
+  const result = data as Record<string, unknown>
+  return {
+    ok: (result.ok === true),
+    code: (result.code as string) || 'OK',
+    message: (result.message as string) || '',
+    data: result,
+  }
+}
+
+/**
+ * RPC: Add a product pack size.
+ * 
+ * @param p_product_id - The product ID
+ * @param p_pack_size - The pack size (e.g., "200g", "1kg")
+ * @param p_gtin - Optional GTIN as text
+ * @returns Pack addition result
+ * @throws {Error} If pack already exists or GTIN is invalid
+ */
+export async function rpcAddProductPack(
+  p_product_id: string,
+  p_pack_size: string,
+  p_gtin?: string
+) {
+  const supabase = await createSupabaseServerClient()
+
+  const { data, error } = await supabase.rpc('add_product_pack', {
+    p_product_id: p_product_id,
+    p_pack_size: p_pack_size,
+    p_gtin: p_gtin,
+  } as any)
+
+  if (error) {
+    throw new Error(`Failed to add product pack: ${error.message}`)
+  }
+
+  const result = data as Record<string, unknown>
+  return {
+    ok: (result.ok === true),
+    code: (result.code as string) || 'OK',
+    message: (result.message as string) || 'Pack added successfully.',
+    pack_id: (result.pack_id as string) || '',
+    product_id: (result.product_id as string) || p_product_id,
+  }
 }
 
 /**
