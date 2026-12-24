@@ -66,7 +66,7 @@ export async function GET(request: Request) {
     }
 
     // --- Compute total eligible votes from histogram ---
-    const histogramRows = histogram as Array<{ histogram_count: number }>
+    const histogramRows = histogram as Array<{ histogram_bucket: number; histogram_count: number }>
     const totalEligibleVotes = histogramRows.reduce(
       (sum, row) => sum + (row.histogram_count ?? 0), 0
     )
@@ -100,46 +100,4 @@ export async function GET(request: Request) {
       { status: 500 }
     )
   }
-}
-
-/**
- * GET /api/products?productId=uuid
- * Retrieve a single product with full details and metadata
- * 
- * This endpoint can be used by Server Components or client-side navigation
- * to fetch a single product's details including ranking and vote info.
- */
-export async function GET_productById(productId: string) {
-  const supabase = await createSupabaseServerClient()
-
-  const { data: product, error: rpcError } = await supabase
-    .rpc('get_product_with_rank', {
-      product_id_param: productId,
-    } as any)
-
-  if (rpcError || !product || product.length === 0) {
-    return NextResponse.json(
-      { error: 'Product not found' },
-      { status: 404 }
-    )
-  }
-
-  // data is expected to be an array with one row; take the first result
-  const row = product[0] as any
-
-  return NextResponse.json({
-    product_id: row.product_id,
-    product_name: row.product_name,
-    brand_name: row.brand_name,
-    market: row.market,
-    category: row.category,
-    image_path: row.image_path,
-    vote_count: row.vote_count,
-    weighted_score: Number(row.weighted_score),
-    ordinary_mean: Number(row.ordinary_mean),
-    is_provisional: row.is_provisional,
-    display_text: row.display_text,
-    global_rank: Number(row.global_rank),
-    my_vote: row.my_vote !== null ? Number(row.my_vote) : null,
-  })
 }

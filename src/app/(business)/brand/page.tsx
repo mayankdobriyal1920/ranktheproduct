@@ -54,7 +54,6 @@ export default function BrandOnboarding() {
   const [isLoading, setIsLoading] = useState(false)
   const [searchResults, setSearchResults] = useState<BrandSearchResult[]>([])
   const [showSearchResults, setShowSearchResults] = useState(false)
-  const [selectedExistingBrand, setSelectedExistingBrand] = useState<BrandSearchResult | null>(null)
   const [challengeCode, setChallengeCode] = useState('')
   const [challengeExpiry, setChallengeExpiry] = useState('')
 
@@ -64,6 +63,7 @@ export default function BrandOnboarding() {
     handleSubmit,
     formState: { errors },
     reset,
+    watch,
   } = useForm<BrandApplicationFormData>({
     mode: 'onBlur',
     defaultValues: {
@@ -94,16 +94,13 @@ export default function BrandOnboarding() {
   // Search for existing brands
   useEffect(() => {
     let timeoutId: NodeJS.Timeout
-    if (isLoading) {
-      clearTimeout(timeoutId)
-      return
-    }
     timeoutId = setTimeout(async () => {
-      if (!register || !errors) return
+      if (isLoading) return
       
       try {
         const supabase = createSupabaseBrowserClient()
-        const normalized = register.normalized_name.trim().toLowerCase().replace(/\s+/g, ' ')
+        const normalized = watch('normalized_name', '').trim().toLowerCase().replace(/\s+/g, ' ')
+        const market = watch('market', 'global')
         
         if (normalized.length < 2) {
           setSearchResults([])
@@ -115,7 +112,7 @@ export default function BrandOnboarding() {
           .from('brands')
           .select('id, name, normalized_name, market, owner_id, status')
           .eq('normalized_name', normalized)
-          .eq('market', register.market || 'global')
+          .eq('market', market)
 
         if (error) throw error
 
@@ -200,16 +197,15 @@ export default function BrandOnboarding() {
     const normalized = value.trim().toLowerCase().replace(/\s+/g, ' ')
     // Update form state
     reset({ 
-      ...register, 
+      ...watch(), 
       normalized_name: normalized,
-      name: data?.name || normalized.replace(/^./, c => c.toUpperCase() + c.toLowerCase())
+      name: watch('name') || normalized.replace(/^./, c => c.toUpperCase() + c.toLowerCase())
     })
     setShowSearchResults(false)
-  }, [register])
+  }, [watch])
 
   // Handle selection of existing brand
   const handleSelectBrand = (brand: BrandSearchResult) => {
-    setSelectedExistingBrand(brand)
     // Pre-fill the form with existing brand data
     reset({
       name: brand.name,
@@ -219,7 +215,6 @@ export default function BrandOnboarding() {
       proof_url: '',
     })
     setShowSearchResults(false)
-    setSelectedExistingBrand(null)
   }
 
   // Regenerate challenge code
@@ -256,7 +251,6 @@ export default function BrandOnboarding() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Brand Name</label>
               <input
                 {...register('name', { required: 'Brand name is required' })}
-                value={register('name', { value: selectedExistingBrand?.name || '' })}
                 className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
                 disabled
               />
@@ -267,7 +261,6 @@ export default function BrandOnboarding() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Normalized Name</label>
               <input
                 {...register('normalized_name', { required: 'Normalized name is required' })}
-                value={register('normalized_name', { value: selectedExistingBrand?.normalized_name || '' })}
                 className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
                 disabled
               />
@@ -278,7 +271,6 @@ export default function BrandOnboarding() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Market</label>
               <select
                 {...register('market', { required: 'Market is required' })}
-                value={register('market', { value: selectedExistingBrand?.market || 'global' })}
                 className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="global">Global</option>
@@ -292,10 +284,11 @@ export default function BrandOnboarding() {
               <input
                 {...register('proof_url', { 
                   required: 'Proof URL is required',
-                  pattern: /^https:\/\//i,
-                  promptMessage: 'Must start with https://'
+                  pattern: {
+                    value: /^https:\/\//i,
+                    message: 'Must start with https://'
+                  }
                 })}
-                value={register('proof_url', { value: '' })}
                 className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="https://example.com"
               />
@@ -306,7 +299,6 @@ export default function BrandOnboarding() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Logo (optional)</label>
               <input
                 {...register('logo_path')}
-                value={register('logo_path', { value: selectedExistingBrand?.logo_path || '' })}
                 className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Logo path or URL"
                 type="text"
@@ -417,9 +409,8 @@ export default function BrandOnboarding() {
               // Auto-normalize: update normalized_name when name changes
               const val = e.target.value.trim()
               const normalized = val.toLowerCase().replace(/\s+/g, ' ')
-              reset({ ...register, normalized_name: normalized })
+              reset({ ...watch(), normalized_name: normalized })
             }}
-            value={register('name', { value: '' }).value || ''}
             className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="e.g., Example Foods"
           />
@@ -433,7 +424,6 @@ export default function BrandOnboarding() {
             minLength: { value: 2, message: 'Must be at least 2 characters' },
             maxLength: { value: 80, message: 'Must be at most 80 characters' }
           })}
-          value={register('normalized_name', { value: '' }).value || ''}
           className="hidden"
         />
         
@@ -442,7 +432,6 @@ export default function BrandOnboarding() {
           <label className="block text-sm font-medium text-gray-700 mb-1">Market</label>
           <select
             {...register('market', { required: 'Market is required' })}
-            value={register('market', { value: 'global' })}
             className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="global">Global</option>
@@ -457,10 +446,8 @@ export default function BrandOnboarding() {
           <input
             {...register('proof_url', { 
               required: 'Proof URL is required',
-              pattern: { value: /^https:\/\//i, message: 'Must start with https://' },
-              required: true
+              pattern: { value: /^https:\/\//i, message: 'Must start with https://' }
             })}
-            value={register('proof_url', { value: '' }).value || ''}
             className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="https://example.com or https://twitter.com/example"
             aria-describedby="proof-url-help"
@@ -477,7 +464,6 @@ export default function BrandOnboarding() {
           <label className="block text-sm font-medium text-gray-700 mb-1">Logo (optional)</label>
           <input
             {...register('logo_path')}
-            value={register('logo_path', { value: '' }).value || ''}
             className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="Logo path or URL (optional)"
             type="text"

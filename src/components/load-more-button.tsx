@@ -87,7 +87,7 @@ export const LoadMoreButton = ({
       aria-busy={isLoading}
     >
       {isLoading ? loadingMessage : label}
-      {hasMore && !isLoading && (
+      {willHaveMore && !isLoading && (
         <span className="sr-only">Load more products</span>
       )}
     </button>

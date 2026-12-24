@@ -395,3 +395,5 @@ const SkipLink = () => {
     </a>
   )
 }
+
+export default HomePage

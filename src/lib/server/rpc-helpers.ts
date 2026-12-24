@@ -289,7 +289,7 @@ export async function rpcSubmitBrandApplication(
     throw new Error(`Failed to count daily submissions: ${countError.message}`)
   }
 
-  if (dailySubmissionCount >= 10) {
+  if ((dailySubmissionCount ?? 0) >= 10) {
     const nextReset = new Date(today)
     nextReset.setUTCDate(nextReset.getUTCDate() + 1)
     nextReset.setUTCHours(0, 0, 0, 0)

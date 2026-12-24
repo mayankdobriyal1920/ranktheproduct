@@ -125,7 +125,6 @@ export const MobileHeader = ({
             className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-foreground"
             onClick={() => {
               setSearchQuery('')
-              setSelectedCategory('')
               // Clear category from URL
               const params = new URLSearchParams()
               if (sortBy) params.set('sort', sortBy)
@@ -151,7 +150,6 @@ export const MobileHeader = ({
                 : 'bg-transparent text-muted hover:bg-hover border border-border hover:border-border'
             }`}
             onClick={() => {
-              setSelectedCategory(cat.value)
               setSortBy('weighted') // reset sort when category changes
               // Update URL
               const params = new URLSearchParams()
