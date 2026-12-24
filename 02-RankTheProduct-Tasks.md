@@ -145,7 +145,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
 ## Next.js foundation and identity
 
-- [ ] **T01 · Next.js project shell**
+- [x] **T01 · Next.js project shell**
 
   **AI prompt**
 
@@ -159,7 +159,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — A clean install starts locally and builds. Missing configuration shows a useful error. Inspect built assets for secrets. Verify npm run start serves an HTML page with navigation before hydration.
 
-- [ ] **T02 · Quality checks**
+- [x] **T02 · Quality checks**
 
   **AI prompt**
 
@@ -174,7 +174,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Run each script. Confirm CI blocks a deliberately failing local test, then remove the temporary failure and rerun. Start a fresh CI job with only documented prerequisites and verify no live provider is contacted.
 
-- [ ] **T03 · Database foundation**
+- [x] **T03 · Database foundation**
 
   **AI prompt**
 
@@ -190,7 +190,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Apply to an empty local DB and a populated test copy. Duplicate votes, invalid scores, invalid dates and double bookings fail. No production data is touched. Verify a retry cannot duplicate a favourite or a financial record.
 
-- [ ] **T04 · Permission boundaries**
+- [x] **T04 · Permission boundaries**
 
   **AI prompt**
 
@@ -206,7 +206,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Run SQL tests as anonymous, two individuals, two owners, suspended and operator. Public records are readable only through intended calls. Private data, role changes and cross-owner writes are denied. After switching accounts, refresh, navigate Back and call protected endpoints directly. Confirm no cached private data appears.
 
-- [ ] **T05 · Google configuration**
+- [x] **T05 · Google configuration**
 
   **AI prompt**
 
@@ -224,7 +224,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
 ## Public catalogue and individual accounts
 
-- [ ] **T06 · Ranking query**
+- [x] **T06 · Ranking query**
 
   **AI prompt**
 
@@ -240,7 +240,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Test zero, one, four and five votes, five 10s versus one hundred 8s, ties, suspended and restored voters, and identical ordering with ads enabled. The hundred 8s must outrank the five 10s despite their lower displayed average.
 
-- [ ] **T07 · Catalogue read functions**
+- [x] **T07 · Catalogue read functions**
 
   **AI prompt**
 
@@ -256,7 +256,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Test three pages, Unicode, literal percent and underscore, brand and variant matches, hidden records and invalid IDs. No private properties appear. Check invalid sort values, negative offsets and search limits. Histogram total must equal eligible votes.
 
-- [ ] **T08 · Public list and navigation**
+- [x] **T08 · Public list and navigation**
 
   **AI prompt**
 
@@ -284,7 +284,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Open each route by refresh. Hidden IDs and missing IDs look alike. Product and brand links work without login. No comments or voter identities appear. Verify new publications appear without rebuilding and that unavailable products return a real 404.
 
-- [ ] **T10 · Account onboarding**
+- [x] **T10 · Account onboarding**
 
   **AI prompt**
 
@@ -300,7 +300,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
   **Acceptance check** — Test both new roles, cancelled consent, missing role, callback replay, expired intent, external return URL rejection, existing-role mismatch and logout on a shared browser. Verify the callback returns to the intended vote without submitting it. Recheck T05.
 
-- [ ] **T11 · Vote functions**
+- [x] **T11 · Vote functions**
 
   **AI prompt**
 
@@ -334,7 +334,7 @@ Use ESLint directly. A successful Next.js build is only one check. Do not run a 
 
 ## Brand management, moderation and privacy
 
-- [ ] **T13 · Brand application**
+- [x] **T13 · Brand application**
 
   **AI prompt**
 
