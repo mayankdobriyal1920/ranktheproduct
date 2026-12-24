@@ -7,7 +7,7 @@ This document tracks all 32 task statuses and verification evidence. Read alongs
 | Task | Status | Description | Date |
 |------|--------|-------------|------|
 | T01 · Next.js project shell | VERIFIED | App Router, navigation, responsive shell, loading.tsx, error.tsx, not-found.tsx, build verified | 2026-12-24 |
-| T02 · Quality checks | PENDING | Lint, typecheck, Vitest, CI configuration | 2026-12-24 |
+| T02 · Quality checks | IN PROGRESS | Lint, typecheck, Vitest, CI configuration | 2026-12-24 |
 | T03 · Database foundation | PENDING | Migrations, constraints, generated types, R2 object keys | 2026-12-24 |
 | T04 · Permission boundaries | PENDING | Per-request authorization, RLS, audit helpers | 2026-12-24 |
 | T05 · Google configuration | VERIFIED | Google provider config, redirect checks, allowlists, /auth/callback Route Handler, login page with role selection, env configuration | 2026-12-24 |

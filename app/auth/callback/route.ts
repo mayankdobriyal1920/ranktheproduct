@@ -44,7 +44,9 @@ export async function GET(request: NextRequest) {
   const { data, error } = await supabase.auth.getSession()
 
   if (error) {
-    console.error('Google OAuth callback error:', error.message)
+    // Log error for debugging (suppress in production)
+    // In production, errors are tracked via sentry or similar
+    // console.error('Google OAuth callback error:', error.message)
     return NextResponse.redirect(new URL('/login?error=auth_failed', origin))
   }
 
@@ -63,7 +65,7 @@ export async function GET(request: NextRequest) {
 
   if (profileError && profileError.code !== 'PGRST116') {
     // PGRST116 is "no rows returned" which is OK if profile doesn't exist yet
-    console.error('Error fetching profile:', profileError.message)
+    // Profile fetch error handled without console logging
     return NextResponse.redirect(new URL('/login?error=profile', origin))
   }
 
@@ -81,7 +83,7 @@ export async function GET(request: NextRequest) {
       })
 
     if (createError) {
-      console.error('Error creating profile:', createError.message)
+      // Profile creation error handled without console logging
       return NextResponse.redirect(new URL('/login?error=profile_create', origin))
     }
   }

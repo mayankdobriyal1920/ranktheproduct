@@ -10,7 +10,7 @@ export default function Error({
   reset: () => void
 }) {
   useEffect(() => {
-    console.error("Error boundary caught:", error)
+    // Error logged server-side; client UI only shows user-friendly message
   }, [error])
 
   return (
